@@ -113,9 +113,13 @@ ditto --norsrc --noextattr --noacl packaging/macos/driver-scripts "$PKGSCRIPTS"
 # Not relocatable: otherwise Installer would "upgrade" a copy of the bundle it
 # finds elsewhere on disk (such as driver/build) instead of installing into
 # /Library/Audio/Plug-Ins/HAL.
+# Not version checked: otherwise Installer skips the payload when a bundle with
+# a higher CFBundleVersion is already installed (for example a source build),
+# while the preinstall script has already removed it, leaving no driver.
 COMPONENTS="$WORK/components.plist"
 pkgbuild --analyze --root "$PKGROOT" "$COMPONENTS" >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO "$COMPONENTS"
+plutil -replace 0.BundleIsVersionChecked -bool NO "$COMPONENTS"
 COPYFILE_DISABLE=1 pkgbuild --root "$PKGROOT" \
     --component-plist "$COMPONENTS" \
     --identifier dev.micenhancer.driver \
