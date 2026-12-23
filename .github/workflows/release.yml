@@ -27,9 +27,10 @@ concurrency:
 
 jobs:
   release:
-    # Apple Silicon image with the Xcode release the build is verified with;
-    # the release is a single arm64 slice.
-    runs-on: xcode-27
+    # Apple Silicon runner (macOS 26, Xcode 26.x by default); the release is a
+    # single arm64 slice. The minimum-macOS checks in build-release.sh keep
+    # the output independent of the runner's SDK.
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +57,6 @@ jobs:
       - name: Build tools
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_27.3.app
           brew install xcodegen
           command -v cmake >/dev/null || brew install cmake
           command -v cargo >/dev/null || brew install rust
