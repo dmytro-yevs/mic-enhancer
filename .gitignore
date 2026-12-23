@@ -1,0 +1,9 @@
+vendor/
+build/
+DerivedData/
+*.xcodeproj/
+.DS_Store
+dist/
+*.wav
+*.caf
+*.m4a

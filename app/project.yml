@@ -1,0 +1,51 @@
+name: MicEnhancer
+options:
+  bundleIdPrefix: dev.micenhancer
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: arm64
+targets:
+  MicEnhancer:
+    type: application
+    platform: macOS
+    # Engine headers, library paths and link flags (docs/ARCHITECTURE.md, Component 2).
+    configFiles:
+      Debug: ../engine/Engine.xcconfig
+      Release: ../engine/Engine.xcconfig
+    sources:
+      - path: Sources
+      - path: ../vendor/DeepFilterNet/models/DeepFilterNet3_onnx.tar.gz
+        buildPhase: resources
+      # Run by the Homebrew cask after install (packaging/homebrew/mic-enhancer.rb).
+      - path: ../packaging/macos/selfsign.sh
+        buildPhase: resources
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleName: Mic Enhancer
+        CFBundleDisplayName: Mic Enhancer
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSMinimumSystemVersion: "14.0"
+        NSMicrophoneUsageDescription: Mic Enhancer processes your microphone and sends the result to the Enhanced Microphone device.
+    settings:
+      base:
+        PRODUCT_NAME: Mic Enhancer
+        PRODUCT_BUNDLE_IDENTIFIER: dev.micenhancer.app
+        # The release build overrides both from VERSION (scripts/release/build-release.sh).
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "0.1.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/BridgingHeader.h
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: NO
+        CLANG_ENABLE_MODULES: YES
+        GCC_C_LANGUAGE_STANDARD: c11

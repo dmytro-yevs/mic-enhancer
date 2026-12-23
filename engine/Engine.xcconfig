@@ -1,0 +1,20 @@
+// Build settings for linking the voice chain into the app target.
+// Include from app/project.yml; paths assume the Xcode project lives in app/ (SRCROOT = app).
+// Build first: libdf.a (see engine/README.md) and `cmake -S engine -B engine/build && cmake --build engine/build`.
+
+MIC_ENHANCER_ROOT = $(SRCROOT)/..
+VC_ENGINE_BUILD = $(MIC_ENHANCER_ROOT)/engine/build
+VC_DF_RELEASE = $(MIC_ENHANCER_ROOT)/vendor/DeepFilterNet/target/release
+
+// voice_chain.h; Swift can `import VoiceChain` (module.modulemap) or use a bridging header.
+HEADER_SEARCH_PATHS = $(inherited) $(MIC_ENHANCER_ROOT)/engine/include
+SWIFT_INCLUDE_PATHS = $(inherited) $(MIC_ENHANCER_ROOT)/engine/include
+LIBRARY_SEARCH_PATHS = $(inherited) $(VC_ENGINE_BUILD) $(VC_DF_RELEASE)
+
+// Static libraries by full path: target/release also holds libdf.dylib, which -ldf would pick.
+// The engine is C++ (libc++). The Rust staticlib needs only -lSystem -lc -lm
+// (rustc --print native-static-libs), all provided by libSystem, which is always linked.
+OTHER_LDFLAGS = $(inherited) $(VC_ENGINE_BUILD)/libvoicechain.a $(VC_DF_RELEASE)/libdf.a -lc++
+
+// DF3 model to bundle in Resources and pass to vc_create().
+VC_DF_MODEL = $(MIC_ENHANCER_ROOT)/vendor/DeepFilterNet/models/DeepFilterNet3_onnx.tar.gz

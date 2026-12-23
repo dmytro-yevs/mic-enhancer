@@ -1,0 +1,4 @@
+module VoiceChain {
+    header "voice_chain.h"
+    export *
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs as root before the driver payload is installed; $2 is the install
+# location (/Library/Audio/Plug-Ins/HAL). Removes any previous copy, including
+# one installed by hand with `make install-driver`, so no stale files from an
+# older build stay inside the bundle.
+if [ -n "$2" ] && [ -d "$2/MicEnhancer.driver" ]; then
+    rm -rf "$2/MicEnhancer.driver"
+fi
+exit 0

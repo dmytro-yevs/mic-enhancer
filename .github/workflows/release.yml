@@ -1,0 +1,100 @@
+name: release
+
+# Builds the release archive for a version tag and publishes it as a GitHub
+# Release, together with the stamped Homebrew cask (mic-enhancer.rb).
+#
+# Nothing here pushes to the tap and no secret is used: the tap's own sync
+# workflow reads the public release assets with its own GITHUB_TOKEN.
+
+# A manual run (workflow_dispatch) on a branch builds the archive and keeps it
+# as a workflow artifact only, to try the toolchain before tagging.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (MAJOR.MINOR.PATCH); only used when not run on a tag"
+        default: "0.0.1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Apple Silicon image with the Xcode release the build is verified with;
+    # the release is a single arm64 slice.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Version from the tag
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version '$version' ($GITHUB_REF_NAME) is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build tools
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.3.app
+          brew install xcodegen
+          command -v cmake >/dev/null || brew install cmake
+          command -v cargo >/dev/null || brew install rust
+          xcodebuild -version
+          cargo --version
+          rustc --version
+          cmake --version | head -n 1
+
+      - name: Build the release archive
+        run: make release VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Keep the archive (manual run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/mic-enhancer.rb
+
+      - name: Publish the GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          assets=(
+            "dist/MicEnhancer-v${VERSION}-macos-arm64.zip"
+            "dist/MicEnhancer-v${VERSION}-macos-arm64.zip.sha256"
+            "dist/mic-enhancer.rb"
+          )
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Mic Enhancer ${VERSION}" \
+              --generate-notes
+          fi

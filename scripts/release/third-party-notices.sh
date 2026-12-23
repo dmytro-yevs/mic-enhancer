@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# third-party-notices.sh - write THIRD_PARTY_NOTICES.md for the release build.
+#
+#   scripts/release/third-party-notices.sh <output-file>
+#
+# Collects the license texts of everything a release binary contains that is
+# not Mic Enhancer's own code:
+#   - DeepFilterNet (the libdf C library and the DeepFilterNet3 model weights)
+#   - the Rust crates linked into libdf (from `cargo tree`)
+#   - libASPL, including its Apple sample-code portions
+# Needs the vendored sources from scripts/bootstrap.sh, cargo and jq.
+# Identical license texts are written once and referenced afterwards.
+set -euo pipefail
+
+OUT="${1:?usage: $0 <output-file>}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+DF="$REPO_ROOT/vendor/DeepFilterNet"
+ASPL="$REPO_ROOT/vendor/libASPL"
+TARGET="aarch64-apple-darwin"
+
+for f in "$DF/LICENSE-MIT" "$DF/LICENSE-APACHE" "$ASPL/LICENSE" "$ASPL/LICENSE.apple2012" "$ASPL/LICENSE.apple2020"; do
+    [[ -f "$f" ]] || { echo "ERROR: $f is missing; run scripts/bootstrap.sh" >&2; exit 1; }
+done
+command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required" >&2; exit 1; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+SEEN="$TMP/seen"
+: > "$SEEN"
+
+# Writes a license file as a fenced block, or a reference to an identical one
+# written earlier. $1 = file, $2 = label for later references.
+emit_text() {
+    local file="$1" label="$2" sum previous
+    sum="$(shasum -a 256 "$file" | awk '{print $1}')"
+    previous="$(awk -v s="$sum" '$1 == s { $1 = ""; sub(/^ /, ""); print; exit }' "$SEEN")"
+    if [[ -n "$previous" ]]; then
+        printf '%s: same text as %s.\n\n' "$(basename "$file")" "$previous"
+        return
+    fi
+    printf '%s %s\n' "$sum" "$label" >> "$SEEN"
+    printf '%s:\n\n````text\n' "$(basename "$file")"
+    cat "$file"
+    printf '\n````\n\n'
+}
+
+(cd "$DF" && cargo metadata --format-version 1 --filter-platform "$TARGET" --locked) > "$TMP/metadata.json"
+(cd "$DF" && cargo tree -p deep_filter --no-default-features --features capi -e normal \
+    --target "$TARGET" --prefix none --format '{p}' --locked) \
+    | sed 's/ (\*)$//' | sort -u > "$TMP/crates"
+
+{
+    cat <<'EOF'
+# Third-party notices
+
+Mic Enhancer itself is licensed under the PolyForm Noncommercial License 1.0.0
+(LICENSE.md). Release builds also contain the third-party code below, each
+under its own license.
+
+## DeepFilterNet
+
+The `libdf` C library and the DeepFilterNet3 model weights
+(`DeepFilterNet3_onnx.tar.gz`) in Mic Enhancer.app.
+<https://github.com/Rikorose/DeepFilterNet>, licensed under MIT or Apache-2.0.
+
+EOF
+    emit_text "$DF/LICENSE-MIT" "DeepFilterNet"
+    emit_text "$DF/LICENSE-APACHE" "DeepFilterNet"
+
+    cat <<'EOF'
+## libASPL
+
+Linked into the MicEnhancer.driver audio plug-in.
+<https://github.com/gavv/libASPL>, licensed under MIT. Parts of it are derived
+from Apple sample code under the licenses that follow.
+
+EOF
+    emit_text "$ASPL/LICENSE" "libASPL"
+    emit_text "$ASPL/LICENSE.apple2012" "libASPL"
+    emit_text "$ASPL/LICENSE.apple2020" "libASPL"
+
+    cat <<'EOF'
+## Rust crates linked into libdf
+
+EOF
+    while read -r name version _; do
+        [[ "$name" == "deep_filter" ]] && continue
+        version="${version#v}"
+        info="$(jq -r --arg n "$name" --arg v "$version" \
+            '.packages[] | select(.name == $n and .version == $v)
+             | [(.license // "unspecified"), (.repository // ""), .manifest_path, (.authors | join(", "))] | join("\u001f")' \
+            "$TMP/metadata.json" | head -n 1)"
+        [[ -n "$info" ]] || { echo "ERROR: no metadata for $name $version" >&2; exit 1; }
+        IFS=$'\x1f' read -r license repository manifest authors <<< "$info"
+        printf '### %s %s\n\nLicense: %s' "$name" "$version" "$license"
+        [[ -n "$repository" ]] && printf ' (<%s>)' "$repository"
+        printf '\n\n'
+        found=0
+        while IFS= read -r file; do
+            emit_text "$file" "$name $version"
+            found=1
+        done < <(find "$(dirname "$manifest")" -maxdepth 1 -type f \
+                    \( -iname 'LICEN[CS]E*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -iname 'UNLICENSE*' \) \
+                 | sort)
+        if [[ $found -eq 0 ]]; then
+            printf 'The crate package ships no license file; the license above applies'
+            [[ -n "$authors" ]] && printf ', copyright %s' "$authors"
+            printf '.\n\n'
+        fi
+    done < "$TMP/crates"
+} > "$OUT"
+
+echo "wrote $OUT ($(grep -c '^### ' "$OUT") crates)"

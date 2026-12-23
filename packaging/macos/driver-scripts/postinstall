@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs as root after the driver payload is installed. coreaudiod loads HAL
+# plug-ins only at startup; launchd restarts it at once. Audio drops out for
+# about a second.
+/usr/bin/killall coreaudiod 2>/dev/null || true
+exit 0
