@@ -6,6 +6,10 @@ It captures a physical microphone, processes it and publishes the result as a vi
 microphone called **Enhanced Microphone**, which Zoom, Meet, Discord, Telegram, browsers
 and any other app can select.
 
+<p align="center">
+  <img src="docs/images/panel.png" width="340" alt="Mic Enhancer menu bar panel: live waveform of the noise being removed, mic test, input boost, noise reduction strength and auto volume">
+</p>
+
 Processing chain, in this order:
 
 1. **Input boost** (0…+36 dB, default +18 dB). It comes first so that the denoiser can

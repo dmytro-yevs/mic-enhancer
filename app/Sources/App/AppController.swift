@@ -206,17 +206,32 @@ final class AppController {
     }
 
     func setLaunchAtLogin(_ on: Bool) {
+        let service = SMAppService.mainApp
         do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            if on {
+                do {
+                    try service.register()
+                } catch {
+                    // A login item left by a differently signed copy of the app (for example a
+                    // source build) makes register() fail; drop the stale entry and retry once.
+                    log.error("Launch at login: \(error.localizedDescription, privacy: .public), retrying")
+                    try? service.unregister()
+                    try service.register()
+                }
+            } else {
+                try service.unregister()
+            }
             launchAtLoginNote = nil
         } catch {
-            launchAtLoginNote = error.localizedDescription
+            launchAtLoginNote = "Could not change it. Remove old Mic Enhancer entries in System Settings > Login Items, then try again."
             log.error("Launch at login: \(error.localizedDescription, privacy: .public)")
         }
-        let state = SMAppService.mainApp.status
+        let state = service.status
         launchAtLogin = state == .enabled
         if state == .requiresApproval { launchAtLoginNote = "Approve Mic Enhancer in System Settings > Login Items" }
     }
+
+    func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     func name(ofDevice uid: String) -> String { deviceNames[uid] ?? uid }
 

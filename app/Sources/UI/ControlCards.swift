@@ -382,11 +382,16 @@ struct PanelFooter: View {
             .padding(.top, 4)
             .padding(.horizontal, 6)
             if let note = controller.launchAtLoginNote {
-                Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Palette.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 6)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open Login Items") { controller.openLoginItemsSettings() }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                }
+                .padding(.horizontal, 6)
             }
         }
         .font(.system(size: 12))
