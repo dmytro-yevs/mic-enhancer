@@ -22,6 +22,8 @@ struct PopoverView: View {
         .frame(width: 340)
         .font(.system(size: 13))
         .tint(Palette.accent)
+        // Keyboard navigation still works; the system focus ring only clashes with the custom controls.
+        .focusEffectDisabled()
         .onChange(of: controller.enabled) { _, enabled in
             if !enabled { test.dismiss() }
         }

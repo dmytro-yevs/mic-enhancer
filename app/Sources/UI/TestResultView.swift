@@ -79,7 +79,9 @@ struct TakeRow: View {
             Text(enhanced ? "Enhanced" : "Original")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(enhanced ? Color.primary : Color.secondary)
-                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: 62, alignment: .leading)
             TakeStrip(levels: levels.frames, color: enhanced ? Palette.accent : Color.secondary,
                       progress: isPlaying ? position : nil, dimmed: test.playing != nil && !isPlaying)
                 .frame(height: 26)
