@@ -1,6 +1,6 @@
 # Mic Enhancer
 
-A macOS menu bar utility that makes a quiet microphone sound loud and clean in every app.
+A macOS menu bar and Windows tray utility that makes a quiet microphone sound loud and clean in every app.
 
 It captures a physical microphone, processes it and publishes the result as a virtual
 microphone called **Enhanced Microphone**, which Zoom, Meet, Discord, Telegram, browsers
@@ -20,12 +20,27 @@ Processing chain, in this order:
    the noise floor does not pump up in pauses.
 4. **Peak limiter** at −1 dBFS.
 
-It ships its own Core Audio HAL plug-in (built with
+On macOS it ships its own Core Audio HAL plug-in (built with
 [libASPL](https://github.com/gavv/libASPL)), so BlackHole and other third-party drivers are
-not needed. It never uses Apple Voice Processing IO and never changes the sample rate or
+not needed; on Windows it uses [VB-CABLE](https://www.vb-cable.com). It never uses Apple Voice Processing IO and never changes the sample rate or
 volume of your physical devices or your output device, so headphone playback is unaffected.
 
-## Install with Homebrew
+## Install on Windows
+
+Requires Windows 11 (x64).
+
+1. Download `MicEnhancer-Setup-v…-windows-x64.exe` from the
+   [latest release](https://github.com/dmytro-yevs/mic-enhancer/releases/latest) and run it. It is not signed, so
+   SmartScreen may stop it: choose **More info**, then **Run anyway**.
+2. Confirm the administrator prompt for the VB-CABLE audio driver (donationware by VB-Audio). Sound can drop out for
+   a few seconds.
+3. Click the microphone icon in the notification area, and choose **Enhanced Microphone** in your apps (or press
+   **Use as system microphone**).
+
+Run a newer setup program to update. Uninstall from Windows Settings > Apps; this also removes the driver.
+Details and differences from macOS: [windows/README.md](windows/README.md).
+
+## Install on macOS with Homebrew
 
 Requires an Apple Silicon Mac with macOS 14 or later.
 
@@ -67,11 +82,11 @@ sudo killall coreaudiod
 Maintainers: `make release VERSION=x.y.z` builds `dist/MicEnhancer-vx.y.z-macos-arm64.zip`
 (the app and `MicEnhancerDriver.pkg`) and the stamped cask `dist/mic-enhancer.rb` from a
 clean checkout. Pushing a tag `vx.y.z` runs `.github/workflows/release.yml`, which publishes
-both as a GitHub Release; the tap
+both and the Windows setup program as a GitHub Release; the tap
 ([dmytro-yevs/homebrew-mic-enhancer](https://github.com/dmytro-yevs/homebrew-mic-enhancer))
 copies the cask from the newest release with its own sync workflow.
 
-## Build from source
+## Build from source (macOS)
 
 - Apple Silicon Mac, macOS 14 or later
 - Xcode, [xcodegen](https://github.com/yonaskolb/XcodeGen), CMake, Rust (`brew install xcodegen cmake rust`)
@@ -97,6 +112,7 @@ Then click the microphone icon in the menu bar, pick your physical microphone, a
 | `driver/` | HAL plug-in: visible input device `Enhanced Microphone` and a hidden output sink the app writes into |
 | `engine/` | DSP chain as a C API static library, plus `voicechain-cli` for offline WAV processing |
 | `app/` | Swift menu bar app (AUHAL capture → engine → sink) |
+| `windows/` | Windows version: WASAPI layer, WPF app and setup program around the same engine |
 | `docs/ARCHITECTURE.md` | Design and contracts between the parts |
 
 ## License

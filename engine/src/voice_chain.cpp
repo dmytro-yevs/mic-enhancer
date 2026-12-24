@@ -6,9 +6,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <new>
 #include <string>
-#include <sys/stat.h>
+#include <system_error>
 
 namespace {
 
@@ -186,8 +187,9 @@ void reset_state(vc_chain *c) {
 }
 
 DFState *load_df(const char *path) {
-    struct stat st;
-    if (!path || stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return nullptr;
+    // The path is UTF-8 on every platform; df_create expects the same.
+    std::error_code ec;
+    if (!path || !std::filesystem::is_regular_file(std::filesystem::u8path(path), ec)) return nullptr;
     // df_create aborts the process on a corrupt model; a readable regular file is all we can check.
     DFState *df = df_create(path, 100.0f, nullptr);
     if (df) df_set_post_filter_beta(df, kDfPostFilterBeta);

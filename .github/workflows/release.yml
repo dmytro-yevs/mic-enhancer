@@ -1,13 +1,15 @@
 name: release
 
-# Builds the release archive for a version tag and publishes it as a GitHub
-# Release, together with the stamped Homebrew cask (mic-enhancer.rb).
+# Builds the macOS archive and the Windows setup program for a version tag and
+# publishes both as one GitHub Release, together with the stamped Homebrew cask
+# (mic-enhancer.rb). Every release must carry the cask: the tap takes it from
+# the newest one.
 #
 # Nothing here pushes to the tap and no secret is used: the tap's own sync
 # workflow reads the public release assets with its own GITHUB_TOKEN.
 
-# A manual run (workflow_dispatch) on a branch builds the archive and keeps it
-# as a workflow artifact only, to try the toolchain before tagging.
+# A manual run (workflow_dispatch) on a branch builds both and keeps them as
+# workflow artifacts only, to try the toolchain before tagging.
 
 on:
   push:
@@ -26,7 +28,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Version from the tag
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version '$version' ($GITHUB_REF_NAME) is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the setup program
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y; if ($LASTEXITCODE) { throw 'Inno Setup' } }
+          windows\scripts\bootstrap.ps1
+          windows\build.ps1 -Version '${{ steps.version.outputs.version }}' -Installer
+
+      # Installs, starts and removes the real thing, including the driver.
+      - name: Try the setup program
+        shell: powershell
+        run: windows\scripts\test-setup.ps1 -Setup (Get-Item dist\MicEnhancer-Setup-*.exe).FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          path: |
+            dist/MicEnhancer-Setup-*.exe
+            dist/MicEnhancer-Setup-*.exe.sha256
+
   release:
+    needs: windows
     # Apple Silicon runner; the release is a single arm64 slice. The
     # minimum-macOS checks in build-release.sh keep the output independent of
     # the runner's SDK.
@@ -79,6 +131,12 @@ jobs:
             dist/*.sha256
             dist/mic-enhancer.rb
 
+      - name: Take the Windows setup program
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-${{ steps.version.outputs.version }}
+          path: dist
+
       - name: Publish the GitHub Release
         if: github.ref_type == 'tag'
         env:
@@ -90,6 +148,8 @@ jobs:
             "dist/MicEnhancer-v${VERSION}-macos-arm64.zip"
             "dist/MicEnhancer-v${VERSION}-macos-arm64.zip.sha256"
             "dist/mic-enhancer.rb"
+            "dist/MicEnhancer-Setup-v${VERSION}-windows-x64.exe"
+            "dist/MicEnhancer-Setup-v${VERSION}-windows-x64.exe.sha256"
           )
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"

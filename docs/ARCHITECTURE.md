@@ -21,6 +21,7 @@ No notarization; distributed as an ad-hoc-signed Homebrew cask (see Distribution
 4. **Never touch the system default output device.** The app may set the
    system default *input* only when the user presses an explicit button.
 5. No BlackHole or any third-party driver; the project ships its own HAL plug-in.
+   Windows is the exception: it uses VB-CABLE (see Windows).
 
 ## Repository layout
 
@@ -31,6 +32,7 @@ vendor/                   git-ignored: DeepFilterNet, libASPL
 driver/                   HAL AudioServerPlugIn (C++17, libASPL, CMake)
 engine/                   DSP chain (C/C++17 static lib + CLI, CMake)
 app/                      menu bar app (Swift, AppKit + SwiftUI, xcodegen)
+windows/                  Windows version (C++ WASAPI core, WPF app, Inno Setup)
 Makefile                  top-level build/install/release targets
 packaging/homebrew/       Homebrew cask (template; scripts/release/gen-cask.sh stamps it)
 packaging/macos/          selfsign.sh (ships in the app bundle), driver pkg scripts
@@ -214,6 +216,20 @@ device disappears/reappears or after sleep/wake (only while a client is
 recording; recovery never starts the pipeline in standby). Request microphone permission
 (`NSMicrophoneUsageDescription`).
 
+## Windows (`windows/`)
+
+The same behaviour and panel as Component 3; `windows/README.md` lists the differences. Contracts:
+
+- `mic_enhancer_core.dll` compiles `engine/src/voice_chain.cpp` and the C helpers in `app/Sources/Audio` unchanged,
+  so changes there affect both platforms. `core/audio_core.h` and `app/Audio/Native.cs` must match.
+- The cable is found by hardware ID (`VBAudioVACWDM`), never by name. The app records nothing from it, so every
+  active stream on its capture side is a client.
+- The physical microphone is opened in shared mode, as a raw stream when it supports one, so Windows and vendor
+  effects do not run before the chain. Its format and volume are never changed.
+- The app sets the default input only on "Use as system microphone". The driver setup puts back the default devices
+  and the SteelSeries Sonar channels that move when the cable appears.
+- The driver setup renames and removes only a cable it installed itself (`HKLM\SOFTWARE\Mic Enhancer`).
+
 ## Distribution (`packaging/`, `scripts/release/`)
 
 - Homebrew cask `mic-enhancer` in the tap `dmytro-yevs/homebrew-mic-enhancer`.
@@ -237,8 +253,9 @@ recording; recovery never starts the pipeline in standby). Request microphone pe
 - Uninstall: quit `dev.micenhancer.app`, `pkgutil` + delete of the driver, then
   restart coreaudiod (`uninstall_postflight_steps`, sudo). `zap` also resets TCC
   and removes the support directory with the signing identity.
-- `.github/workflows/release.yml` (tags `v*`, macOS arm64) runs `make release`
-  and uploads the zip, its `.sha256` and the stamped `mic-enhancer.rb`. No
+- `.github/workflows/release.yml` (tags `v*`) runs `make release` on macOS arm64 and
+  `windows/build.ps1 -Installer` on Windows, and uploads the zip, the Windows setup
+  program, their `.sha256` files and the stamped `mic-enhancer.rb` as one release. No
   secrets: the tap's own sync workflow reads the public release.
 
 ## Verification

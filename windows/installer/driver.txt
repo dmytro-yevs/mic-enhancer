@@ -1,0 +1,10 @@
+Mic Enhancer needs a virtual audio device to pass the enhanced sound to other apps. This setup uses VB-CABLE by VB-Audio Software. If it is not installed yet, the setup downloads it from the vendor and Windows asks for administrator rights once.
+
+Origin: www.vb-cable.com
+VB-CABLE is a donationware, all participations are welcome.
+
+Other apps will see the device as "Enhanced Microphone (VB-Audio Virtual Cable)". The playback device "Mic Enhancer Feed (do not select)" belongs to it: do not play sound to it.
+
+Installing an audio device can interrupt sound for a few seconds, so finish your calls first. If you use SteelSeries Sonar, the setup keeps it on your current headphones and microphone.
+
+Uninstalling Mic Enhancer also removes VB-CABLE, unless you had installed it yourself before.

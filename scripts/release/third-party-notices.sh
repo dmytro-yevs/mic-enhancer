@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
 # third-party-notices.sh - write THIRD_PARTY_NOTICES.md for the release build.
 #
-#   scripts/release/third-party-notices.sh <output-file>
+#   scripts/release/third-party-notices.sh <output-file> [macos|windows]
 #
 # Collects the license texts of everything a release binary contains that is
 # not Mic Enhancer's own code:
 #   - DeepFilterNet (the libdf C library and the DeepFilterNet3 model weights)
 #   - the Rust crates linked into libdf (from `cargo tree`)
-#   - libASPL, including its Apple sample-code portions
-# Needs the vendored sources from scripts/bootstrap.sh, cargo and jq.
+#   - macOS: libASPL, including its Apple sample-code portions
+#   - Windows: the Inter font and the .NET runtime
+# Needs the vendored sources from the platform's bootstrap script, cargo and jq.
+# The Windows build runs it in Git Bash.
 # Identical license texts are written once and referenced afterwards.
 set -euo pipefail
 
-OUT="${1:?usage: $0 <output-file>}"
+OUT="${1:?usage: $0 <output-file> [macos|windows]}"
+PLATFORM="${2:-macos}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DF="$REPO_ROOT/vendor/DeepFilterNet"
 ASPL="$REPO_ROOT/vendor/libASPL"
-TARGET="aarch64-apple-darwin"
+INTER="$REPO_ROOT/windows/app/Fonts/Inter-LICENSE.txt"
+case "$PLATFORM" in
+    macos)   TARGET="aarch64-apple-darwin"; needed=("$ASPL/LICENSE" "$ASPL/LICENSE.apple2012" "$ASPL/LICENSE.apple2020") ;;
+    windows) TARGET="x86_64-pc-windows-msvc"; needed=("$INTER") ;;
+    *) echo "ERROR: unknown platform $PLATFORM" >&2; exit 1 ;;
+esac
 
-for f in "$DF/LICENSE-MIT" "$DF/LICENSE-APACHE" "$ASPL/LICENSE" "$ASPL/LICENSE.apple2012" "$ASPL/LICENSE.apple2020"; do
-    [[ -f "$f" ]] || { echo "ERROR: $f is missing; run scripts/bootstrap.sh" >&2; exit 1; }
+for f in "$DF/LICENSE-MIT" "$DF/LICENSE-APACHE" "${needed[@]}"; do
+    [[ -f "$f" ]] || { echo "ERROR: $f is missing; run the bootstrap script" >&2; exit 1; }
 done
 command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required" >&2; exit 1; }
 
@@ -47,7 +55,7 @@ emit_text() {
 (cd "$DF" && cargo metadata --format-version 1 --filter-platform "$TARGET" --locked) > "$TMP/metadata.json"
 (cd "$DF" && cargo tree -p deep_filter --no-default-features --features capi -e normal \
     --target "$TARGET" --prefix none --format '{p}' --locked) \
-    | sed 's/ (\*)$//' | sort -u > "$TMP/crates"
+    | tr -d '\r' | sed 's/ (\*)$//' | sort -u > "$TMP/crates"
 
 {
     cat <<'EOF'
@@ -60,13 +68,14 @@ under its own license.
 ## DeepFilterNet
 
 The `libdf` C library and the DeepFilterNet3 model weights
-(`DeepFilterNet3_onnx.tar.gz`) in Mic Enhancer.app.
+(`DeepFilterNet3_onnx.tar.gz`) in the app.
 <https://github.com/Rikorose/DeepFilterNet>, licensed under MIT or Apache-2.0.
 
 EOF
     emit_text "$DF/LICENSE-MIT" "DeepFilterNet"
     emit_text "$DF/LICENSE-APACHE" "DeepFilterNet"
 
+    if [[ "$PLATFORM" == macos ]]; then
     cat <<'EOF'
 ## libASPL
 
@@ -78,6 +87,30 @@ EOF
     emit_text "$ASPL/LICENSE" "libASPL"
     emit_text "$ASPL/LICENSE.apple2012" "libASPL"
     emit_text "$ASPL/LICENSE.apple2020" "libASPL"
+    else
+    cat <<'EOF'
+## Inter
+
+The font of the panel. <https://github.com/rsms/inter>, licensed under the SIL
+Open Font License 1.1.
+
+EOF
+    emit_text "$INTER" "Inter"
+    cat <<'EOF'
+## .NET runtime
+
+The .NET runtime and Windows Presentation Foundation files next to the app.
+<https://github.com/dotnet/dotnet>, copyright .NET Foundation and Contributors,
+licensed under MIT.
+
+## VB-CABLE
+
+Not part of the package. The installer downloads VB-CABLE from its vendor,
+VB-Audio Software (<https://www.vb-cable.com>). VB-CABLE is a donationware, all
+participations are welcome.
+
+EOF
+    fi
 
     cat <<'EOF'
 ## Rust crates linked into libdf
@@ -89,9 +122,10 @@ EOF
         info="$(jq -r --arg n "$name" --arg v "$version" \
             '.packages[] | select(.name == $n and .version == $v)
              | [(.license // "unspecified"), (.repository // ""), .manifest_path, (.authors | join(", "))] | join("\u001f")' \
-            "$TMP/metadata.json" | head -n 1)"
+            "$TMP/metadata.json" | tr -d '\r' | head -n 1)"
         [[ -n "$info" ]] || { echo "ERROR: no metadata for $name $version" >&2; exit 1; }
         IFS=$'\x1f' read -r license repository manifest authors <<< "$info"
+        if command -v cygpath >/dev/null 2>&1; then manifest="$(cygpath -u "$manifest")"; fi
         printf '### %s %s\n\nLicense: %s' "$name" "$version" "$license"
         [[ -n "$repository" ]] && printf ' (<%s>)' "$repository"
         printf '\n\n'

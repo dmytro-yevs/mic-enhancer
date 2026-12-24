@@ -1,0 +1,281 @@
+<Window x:Class="MicEnhancer.UI.PanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:MicEnhancer.UI"
+        Title="Mic Enhancer" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" ShowActivated="True" WindowStartupLocation="Manual"
+        FontFamily="{StaticResource AppFont}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource PrimaryBrush}"
+        TextOptions.TextRenderingMode="Grayscale" UseLayoutRounding="False" SnapsToDevicePixels="False">
+
+  <Grid x:Name="Panel" Width="340" HorizontalAlignment="Center">
+    <!-- Shadow, blurred desktop and tint -->
+    <Border CornerRadius="22" Background="Black" Margin="1" IsHitTestVisible="False">
+      <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.35" /></Border.Effect>
+      <Border.CacheMode><BitmapCache /></Border.CacheMode>
+    </Border>
+    <Border x:Name="Glass" CornerRadius="22" />
+    <Border CornerRadius="22" Background="{DynamicResource PanelTintBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="0.5" />
+
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" PanningMode="VerticalOnly">
+      <StackPanel Margin="10">
+
+        <!-- Header -->
+        <DockPanel Height="36" Margin="4,0" LastChildFill="True">
+          <Border Width="28" Height="28" CornerRadius="7.5" DockPanel.Dock="Left" BorderThickness="0.5" BorderBrush="#40FFFFFF">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#3B87F5" Offset="0" />
+                <GradientStop Color="#0A7AFF" Offset="1" />
+              </LinearGradientBrush>
+            </Border.Background>
+            <ui:Icon Kind="Waveform" Brush="White" Weight="1.5" Width="17" Height="17" />
+          </Border>
+          <ToggleButton x:Name="PowerSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" Click="OnPowerClick" AutomationProperties.Name="Enhancement" />
+          <StackPanel VerticalAlignment="Center" Margin="10,0,8,0">
+            <TextBlock Text="Mic Enhancer" FontWeight="SemiBold" />
+            <DockPanel Margin="0,1,0,0">
+              <Grid Width="12" Height="12" Margin="-3,0,3,0" VerticalAlignment="Center">
+                <Ellipse x:Name="StatusHalo" />
+                <Ellipse x:Name="StatusDot" Width="6" Height="6" />
+              </Grid>
+              <TextBlock x:Name="StatusText" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Live card: live waveform, test recording, test result or "off" -->
+        <Border Style="{StaticResource Card}">
+          <ui:SmoothHeight>
+            <Grid Margin="12">
+              <StackPanel x:Name="LiveView">
+                <ui:LiveWaveform x:Name="Waveform" Height="80" AutomationProperties.Name="Last 4 seconds: sound before noise removal in grey, after in blue, removed noise in pink" />
+                <DockPanel Height="14" Margin="0,6,0,0">
+                  <Border Width="9" Height="9" CornerRadius="2.5" Background="{DynamicResource BeforeBrush}" />
+                  <TextBlock Text="Before" Style="{StaticResource Tertiary}" Margin="5,0,12,0" />
+                  <Border Width="3" Height="9" CornerRadius="1.5" Background="{DynamicResource AccentBrush}" />
+                  <TextBlock Text="After" Style="{StaticResource Tertiary}" Margin="5,0,12,0" />
+                  <Border Width="9" Height="9" CornerRadius="2.5" Background="{DynamicResource RemovedBrush}" Opacity="0.6" />
+                  <TextBlock Text="Removed" Style="{StaticResource Tertiary}" Margin="5,0,0,0" />
+                  <TextBlock Text="Last 4 s" Style="{StaticResource Tertiary}" HorizontalAlignment="Right" />
+                </DockPanel>
+                <DockPanel Height="30" Margin="0,8,0,0">
+                  <Border x:Name="SpeechBadge" DockPanel.Dock="Right" Height="22" CornerRadius="11" Padding="8,0,10,0">
+                    <StackPanel Orientation="Horizontal">
+                      <Ellipse x:Name="SpeechDot" Width="6" Height="6" Margin="0,0,6,0" />
+                      <TextBlock x:Name="SpeechText" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <TextBlock VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"><Run x:Name="RemovedValue" FontSize="30" FontWeight="SemiBold" /><Run Text=" dB" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}" /></TextBlock>
+                </DockPanel>
+                <DockPanel Height="20" Margin="0,2,0,0">
+                  <Button x:Name="DetailsButton" DockPanel.Dock="Right" Style="{StaticResource HoverButton}" ui:Press.Radius="6" Padding="6,2,4,2" Margin="0,0,-4,0" Click="OnDetailsClick">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="Details" Style="{StaticResource Secondary}" FontSize="11.5" />
+                      <ui:Icon Kind="ChevronDown" Weight="2.2" Width="9" Height="9" Margin="4,1,0,0" Brush="{DynamicResource SecondaryBrush}" RenderTransformOrigin="0.5,0.5">
+                        <ui:Icon.RenderTransform><RotateTransform x:Name="DetailsArrow" /></ui:Icon.RenderTransform>
+                      </ui:Icon>
+                    </StackPanel>
+                  </Button>
+                  <TextBlock x:Name="RemovedCaption" Style="{StaticResource Secondary}" FontSize="12" />
+                </DockPanel>
+                <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,6,0,0">
+                  <Rectangle Height="0.5" Fill="{DynamicResource HairBrush}" />
+                  <UniformGrid x:Name="DetailsGrid" Columns="3" Margin="0,8,0,-8" Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel x:Name="OffView" Margin="12,6" Visibility="Collapsed">
+                <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource FillBrush}" Margin="0,0,0,10">
+                  <ui:Icon Kind="Power" Weight="1.7" Width="17" Height="17" Brush="{DynamicResource TertiaryBrush}" />
+                </Border>
+                <TextBlock Text="Mic Enhancer is off" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="Enhanced Microphone is paused. Your settings stay as they are." Style="{StaticResource Secondary}" FontSize="11.5"
+                           TextWrapping="Wrap" TextAlignment="Center" MaxWidth="230" Margin="0,4,0,0" />
+                <Button Content="Turn on" Style="{StaticResource ProminentButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Click="OnTurnOnClick" />
+              </StackPanel>
+
+              <StackPanel x:Name="RecordingView" Visibility="Collapsed">
+                <DockPanel Height="16">
+                  <Ellipse x:Name="RecordingDot" Width="8" Height="8" Fill="{DynamicResource RedBrush}" />
+                  <TextBlock Text="Recording" FontSize="12.5" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center" />
+                  <TextBlock Text="5 second test" Style="{StaticResource Secondary}" FontSize="11.5" HorizontalAlignment="Right" />
+                </DockPanel>
+                <DockPanel Margin="0,14,0,0">
+                  <Grid Width="64" Height="64">
+                    <ui:CountdownRing x:Name="Countdown" />
+                    <TextBlock x:Name="CountdownText" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                  <StackPanel Margin="14,0,0,0">
+                    <ui:RecordingStrip x:Name="RecordingLevels" Height="48" />
+                    <DockPanel Margin="0,4,0,0">
+                      <TextBlock x:Name="RecordingLevel" DockPanel.Dock="Right" Style="{StaticResource Tertiary}" Typography.NumeralAlignment="Tabular" />
+                      <TextBlock x:Name="RecordingCaption" Style="{StaticResource Tertiary}" />
+                    </DockPanel>
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Text="Next, you can play it back as it was and as Mic Enhancer cleans it." Style="{StaticResource Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,12,0,0" />
+              </StackPanel>
+
+              <StackPanel x:Name="ResultView" Visibility="Collapsed">
+                <DockPanel Height="16">
+                  <TextBlock Text="Your test" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,0,0">
+                    <ui:Icon Kind="Headphones" Width="11" Height="11" Weight="1.5" Brush="{DynamicResource SecondaryBrush}" Margin="0,0,5,0" />
+                    <TextBlock x:Name="PlaybackHint" Style="{StaticResource Secondary}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Height="34" Margin="-3,7,0,0">
+                  <Button x:Name="PlayOriginal" Style="{StaticResource PlainButton}" ui:Press.Scale="0.94" Click="OnPlayOriginalClick">
+                    <Grid Width="34" Height="34">
+                      <Ellipse x:Name="OriginalHalo" Fill="{DynamicResource FillBrush}" />
+                      <Ellipse Margin="3" Fill="{DynamicResource Fill2Brush}" />
+                      <ui:Icon x:Name="OriginalIcon" Kind="Play" Width="11" Height="11" Brush="{DynamicResource PrimaryBrush}" />
+                    </Grid>
+                  </Button>
+                  <TextBlock Text="Original" Width="58" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}" Margin="5,0,8,0" VerticalAlignment="Center" />
+                  <ui:TakeStrip x:Name="OriginalStrip" Height="26" />
+                </DockPanel>
+                <DockPanel Height="34" Margin="-3,0,0,0">
+                  <Button x:Name="PlayEnhanced" Style="{StaticResource PlainButton}" ui:Press.Scale="0.94" Click="OnPlayEnhancedClick">
+                    <Grid Width="34" Height="34">
+                      <Ellipse x:Name="EnhancedHalo" Fill="{DynamicResource AccentSoftBrush}" />
+                      <Ellipse Margin="3" Fill="{DynamicResource AccentBrush}" />
+                      <ui:Icon x:Name="EnhancedIcon" Kind="Play" Width="11" Height="11" Brush="White" />
+                    </Grid>
+                  </Button>
+                  <TextBlock Text="Enhanced" Width="58" FontSize="12" FontWeight="SemiBold" Margin="5,0,8,0" VerticalAlignment="Center" />
+                  <ui:TakeStrip x:Name="EnhancedStrip" Height="26" />
+                </DockPanel>
+                <ui:LevelMap x:Name="LevelScale" Margin="0,7,0,0" />
+              </StackPanel>
+            </Grid>
+          </ui:SmoothHeight>
+        </Border>
+
+        <!-- Mic test row -->
+        <Border Style="{StaticResource Card}" Height="44">
+          <Grid>
+            <Button x:Name="TestStart" Style="{StaticResource HoverButton}" ui:Press.Radius="12" ui:Press.Scale="0.98" Padding="8,0,12,0" Click="OnTestStartClick" AutomationProperties.Name="Test your mic">
+              <DockPanel Height="43">
+                <Grid x:Name="TestDot" Width="28" Height="28">
+                  <Ellipse Fill="{DynamicResource RedSoftBrush}" />
+                  <Ellipse Fill="{DynamicResource RedBrush}" Width="10" Height="10" />
+                </Grid>
+                <ui:Icon DockPanel.Dock="Right" Kind="ChevronRight" Width="10" Height="10" Weight="2" Brush="{DynamicResource TertiaryBrush}" />
+                <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
+                  <TextBlock x:Name="TestTitle" Text="Test your mic" FontWeight="SemiBold" />
+                  <TextBlock x:Name="TestSubtitle" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DockPanel>
+            </Button>
+            <DockPanel x:Name="TestRecording" Margin="12,0,9,0" Visibility="Collapsed">
+              <Button Content="Cancel" DockPanel.Dock="Right" Style="{StaticResource PillButton}" Click="OnTestCancelClick" />
+              <TextBlock Text="Talk like you would on a call, then pause." Style="{StaticResource Secondary}" />
+            </DockPanel>
+            <DockPanel x:Name="TestResult" Margin="12,0,9,0" Visibility="Collapsed">
+              <Button Content="Done" DockPanel.Dock="Right" Style="{StaticResource ProminentButton}" Margin="8,0,0,0" Click="OnTestDoneClick" />
+              <Button x:Name="TestAgain" Content="Record again" DockPanel.Dock="Right" Style="{StaticResource PillButton}" Click="OnTestStartClick" />
+              <TextBlock Text="Try both while it plays." Style="{StaticResource Secondary}" />
+            </DockPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel x:Name="Controls">
+          <!-- Microphone -->
+          <Border Style="{StaticResource Card}" Padding="10,6,10,10">
+            <StackPanel>
+              <Button x:Name="MicrophoneButton" Style="{StaticResource HoverButton}" Height="28" Margin="-4,0" Padding="6,0" Click="OnMicrophoneClick" AutomationProperties.Name="Microphone to enhance">
+                <DockPanel>
+                  <ui:Icon Kind="Mic" Width="15" Height="15" Weight="1.1" Brush="{DynamicResource SecondaryBrush}" Margin="0,0,8,0" />
+                  <ui:Icon DockPanel.Dock="Right" Kind="ChevronUpDown" Width="11" Height="11" Weight="2" Brush="{DynamicResource TertiaryBrush}" />
+                  <TextBlock x:Name="MicrophoneName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+              </Button>
+              <TextBlock x:Name="StandInNote" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="26,0,0,2" Visibility="Collapsed" />
+              <DockPanel Margin="0,6,0,0">
+                <TextBlock Text="Input boost" Style="{StaticResource Secondary}" FontSize="12" Width="70" />
+                <TextBlock x:Name="BoostValue" DockPanel.Dock="Right" Style="{StaticResource Tertiary}" FontSize="11" Width="42" TextAlignment="Right" Typography.NumeralAlignment="Tabular" />
+                <Grid Margin="10,0,8,0">
+                  <ui:BoostSlider x:Name="Boost" ValueChanged="OnBoostChanged" AutomationProperties.Name="Input boost, dB" />
+                  <ui:Icon Kind="LevelBars" Width="11" Height="11" Brush="{DynamicResource SliderIconBrush}" HorizontalAlignment="Left" Margin="7,0,0,0" IsHitTestVisible="False" />
+                </Grid>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Cleanup -->
+          <Border Style="{StaticResource Card}" Padding="10">
+            <StackPanel>
+              <ui:StateButton x:Name="DenoiseRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" Click="OnDenoiseClick" AutomationProperties.Name="Noise reduction">
+                <DockPanel>
+                  <Grid Width="28" Height="28">
+                    <Ellipse x:Name="DenoiseCircle" />
+                    <ui:Icon x:Name="DenoiseIcon" Kind="Waveform" Width="16" Height="16" Weight="1.3" />
+                  </Grid>
+                  <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Noise reduction" FontWeight="SemiBold" />
+                    <TextBlock Text="Erases fans, hum and keyboard between words" Style="{StaticResource Secondary}" />
+                  </StackPanel>
+                </DockPanel>
+              </ui:StateButton>
+              <ui:StrengthPicker x:Name="Strength" Margin="38,7,0,9" AutomationProperties.Name="Noise reduction strength" />
+              <ui:StateButton x:Name="AgcRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" Click="OnAgcClick" AutomationProperties.Name="Auto volume">
+                <DockPanel>
+                  <Grid Width="28" Height="28">
+                    <Ellipse x:Name="AgcCircle" />
+                    <ui:Icon x:Name="AgcIcon" Kind="Gauge" Width="15" Height="15" Weight="1.5" />
+                  </Grid>
+                  <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Auto volume" FontWeight="SemiBold" />
+                    <TextBlock Text="Keeps your voice at a steady level" Style="{StaticResource Secondary}" />
+                  </StackPanel>
+                </DockPanel>
+              </ui:StateButton>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- System microphone -->
+        <Grid Height="30" Margin="2,8,2,0">
+          <DockPanel x:Name="IsSystemMicrophone" Margin="8,0">
+            <ui:Icon Kind="CheckCircle" Width="14" Height="14" Weight="1.4" Brush="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
+            <TextBlock Text="Enhanced Microphone is your system mic" Style="{StaticResource Secondary}" FontSize="12" />
+          </DockPanel>
+          <Button x:Name="UseAsSystemMicrophone" Style="{StaticResource HoverButton}" ui:Press.Radius="8" Padding="8,0" Click="OnUseAsSystemMicrophoneClick">
+            <DockPanel Height="30">
+              <ui:Icon Kind="Mic" Width="15" Height="15" Weight="1.2" Brush="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
+              <TextBlock Text="Use as system microphone" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+        </Grid>
+
+        <!-- Footer -->
+        <StackPanel Margin="4,8,4,0">
+          <Rectangle Height="0.5" Fill="{DynamicResource HairBrush}" />
+          <DockPanel Margin="6,6,0,0">
+            <Button Style="{StaticResource HoverButton}" ui:Press.Radius="6" DockPanel.Dock="Right" Padding="6,3" Click="OnQuitClick" AutomationProperties.Name="Quit">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Quit" Style="{StaticResource Secondary}" FontSize="12" />
+                <TextBlock Text="Ctrl+Q" Style="{StaticResource Tertiary}" FontSize="12" Margin="8,0,0,0" />
+              </StackPanel>
+            </Button>
+            <ui:StateButton x:Name="LaunchAtLogin" Style="{StaticResource PlainButton}" HorizontalAlignment="Left" Padding="0,3" Click="OnLaunchAtLoginClick" AutomationProperties.Name="Launch at login">
+              <StackPanel Orientation="Horizontal">
+                <Border x:Name="LaunchBox" Width="14" Height="14" CornerRadius="4">
+                  <ui:Icon x:Name="LaunchCheck" Kind="Check" Weight="2.4" Width="9" Height="9" Brush="White" />
+                </Border>
+                <TextBlock Text="Launch at login" Style="{StaticResource Secondary}" FontSize="12" Margin="7,0,0,0" />
+              </StackPanel>
+            </ui:StateButton>
+          </DockPanel>
+          <StackPanel x:Name="LaunchNote" Margin="6,4,6,0" Visibility="Collapsed">
+            <TextBlock x:Name="LaunchNoteText" Style="{StaticResource Tertiary}" FontSize="11" TextWrapping="Wrap" />
+            <Button Style="{StaticResource PlainButton}" HorizontalAlignment="Left" Margin="0,4,0,0" Click="OnOpenStartupSettingsClick">
+              <TextBlock Text="Open Startup apps" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

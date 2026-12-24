@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Mic Enhancer</AssemblyName>
+    <RootNamespace>MicEnhancer</RootNamespace>
+    <Product>Mic Enhancer</Product>
+    <AssemblyTitle>Mic Enhancer</AssemblyTitle>
+    <Version>0.1.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <Content Include="..\build\core\Release\mic_enhancer_core.dll" Link="mic_enhancer_core.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\vendor\DeepFilterNet\models\DeepFilterNet3_onnx.tar.gz" Link="DeepFilterNet3_onnx.tar.gz" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE.md" Link="LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\Inter-LICENSE.txt" Link="Inter-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
