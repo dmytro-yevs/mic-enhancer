@@ -16,7 +16,8 @@ enum AppStatus: Equatable {
     case waitingForPermission
     case permissionDenied
     case failed(String)
-    case running(String)
+    /// Running on the named device; `replacing` names the chosen microphone it stands in for.
+    case running(String, replacing: String?)
 
     var text: String {
         switch self {
@@ -28,7 +29,8 @@ enum AppStatus: Equatable {
         case .waitingForPermission: "Waiting for microphone permission"
         case .permissionDenied: "Microphone access denied in System Settings"
         case .failed(let reason): "Error: \(reason)"
-        case .running(let name): "Running: \(name)"
+        case .running(let name, nil): "Running: \(name)"
+        case .running(let name, let missing?): "Running: \(name) (\(missing) disconnected)"
         }
     }
 
@@ -75,7 +77,19 @@ final class AppController {
     // MARK: Settings (persisted)
 
     var enabled: Bool { didSet { save(enabled, "enabled"); reconcile() } }
-    var deviceUID: String? { didSet { save(deviceUID, "deviceUID"); reconcile() } }
+    /// The microphone the user chose. While it is unavailable, another one stands in (`activeDeviceUID`).
+    var deviceUID: String? {
+        didSet {
+            save(deviceUID, "deviceUID")
+            if let deviceUID {
+                recentDeviceUIDs.removeAll { $0 == deviceUID }
+                recentDeviceUIDs.insert(deviceUID, at: 0)
+                recentDeviceUIDs = Array(recentDeviceUIDs.prefix(Self.recentDeviceLimit))
+                save(recentDeviceUIDs, "recentDeviceUIDs")
+            }
+            reconcile()
+        }
+    }
     var inputGainDb: Float { didSet { save(inputGainDb, "inputGainDb"); applyParams() } }
     var denoiseEnabled: Bool { didSet { save(denoiseEnabled, "denoiseEnabled"); applyParams() } }
     var noiseReduction: NoiseReductionLevel {
@@ -86,6 +100,10 @@ final class AppController {
     // MARK: Observed state
 
     private(set) var devices: [InputDevice] = []
+    /// The available device that is the chosen microphone, possibly under a new UID; nil while it is unavailable.
+    private(set) var chosenDeviceUID: String?
+    /// The device the pipeline uses: the chosen one, or a stand-in while it is unavailable.
+    private(set) var activeDeviceUID: String?
     private(set) var status: AppStatus = .off { didSet { if status != oldValue { statusChanged() } } }
     private(set) var driverInstalled = false
     private(set) var isSystemMicrophone = false
@@ -118,6 +136,10 @@ final class AppController {
     @ObservationIgnored private var pipeline: AudioPipeline?
     @ObservationIgnored private var runningKey: String?
     @ObservationIgnored private var deviceNames: [String: String] = [:]
+    /// Model UIDs of every device seen, so a device that comes back under a new UID is recognised.
+    @ObservationIgnored private var deviceModels: [String: String] = [:]
+    /// Microphones the user chose, most recent first; stand-ins are picked from these first.
+    @ObservationIgnored private var recentDeviceUIDs: [String] = []
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var systemListeners: [() -> Void] = []
     @ObservationIgnored private var deviceListeners: [() -> Void] = []
@@ -144,6 +166,7 @@ final class AppController {
     /// How long the pipeline keeps running after the last client stops recording, so an app that
     /// restarts its stream does not make the microphone flap.
     private static let releaseDelay: TimeInterval = 1.5
+    private static let recentDeviceLimit = 8
 
     init() {
         var p = vc_params()
@@ -160,6 +183,8 @@ final class AppController {
         noiseReduction = NoiseReductionLevel.nearest(to: defaults.float(forKey: "denoiseAttenDb"))
         agcEnabled = defaults.bool(forKey: "agcEnabled")
         deviceNames = defaults.dictionary(forKey: "deviceNames") as? [String: String] ?? [:]
+        deviceModels = defaults.dictionary(forKey: "deviceModels") as? [String: String] ?? [:]
+        recentDeviceUIDs = defaults.stringArray(forKey: "recentDeviceUIDs") ?? deviceUID.map { [$0] } ?? []
         defaults.set(noiseReduction.attenuationDb, forKey: "denoiseAttenDb")
     }
 
@@ -237,12 +262,16 @@ final class AppController {
 
     // MARK: Device and power events
 
-    private func devicesChanged() {
-        devices = AudioDevices.physicalInputDevices()
-        for device in devices { deviceNames[device.uid] = device.name }
+    private func devicesChanged(_ list: [InputDevice] = AudioDevices.physicalInputDevices()) {
+        devices = list
+        for device in devices {
+            deviceNames[device.uid] = device.name
+            if let model = device.modelUID { deviceModels[device.uid] = model }
+        }
         defaults.set(deviceNames, forKey: "deviceNames")
-        let list = devices.map { "\($0.name) [\($0.uid)]" }.joined(separator: ", ")
-        log.notice("Input devices (\(self.devices.count)): \(list, privacy: .public)")
+        defaults.set(deviceModels, forKey: "deviceModels")
+        let names = devices.map { "\($0.name) [\($0.uid)]" }.joined(separator: ", ")
+        log.notice("Input devices (\(self.devices.count)): \(names, privacy: .public)")
         if deviceUID == nil, let first = preferredDevice() { deviceUID = first } // triggers reconcile
         refreshDefaultInput()
         // The driver's mic may have been re-published (coreaudiod restart), possibly under the
@@ -256,6 +285,34 @@ final class AppController {
     private func preferredDevice() -> String? {
         if let current = AudioDevices.defaultInputUID(), devices.contains(where: { $0.uid == current }) { return current }
         return devices.first?.uid
+    }
+
+    /// The available device that is `uid`: the same UID, or else the same device under a new UID
+    /// (USB UIDs include the port, so they change when the device is plugged in elsewhere),
+    /// matched by name and, when known, model UID. The stored choice is never rewritten to the
+    /// matched UID: an identical second unit can match too, and the exact UID wins once it is back.
+    private func availableDevice(for uid: String) -> InputDevice? {
+        if let exact = devices.first(where: { $0.uid == uid }) { return exact }
+        guard let name = deviceNames[uid] else { return nil }
+        let model = deviceModels[uid]
+        return devices.first { device in
+            device.name == name && (model == nil || device.modelUID == nil || device.modelUID == model)
+        }
+    }
+
+    /// Stands in for the chosen microphone while it is unavailable: a previously chosen one, then
+    /// the built-in microphone, then the system default input, then any other. Bluetooth and
+    /// Continuity microphones the user never chose come last, as opening them disturbs other audio.
+    private func standInDevice(for uid: String) -> InputDevice? {
+        for recent in recentDeviceUIDs where recent != uid {
+            if let device = availableDevice(for: recent) { return device }
+        }
+        let quiet = devices.filter { !$0.isBluetoothOrContinuity }
+        if let builtIn = quiet.first(where: \.isBuiltIn) { return builtIn }
+        if let current = AudioDevices.defaultInputUID(), let device = quiet.first(where: { $0.uid == current }) {
+            return device
+        }
+        return quiet.first ?? devices.first
     }
 
     private func refreshDefaultInput() {
@@ -274,6 +331,10 @@ final class AppController {
         // A client joining or leaving while another keeps the device running does not flip
         // its running state, so names shown in the open panel are re-read here.
         if panelVisible, clientActive { updateClientNames() }
+        // Device list notifications can miss a device whose input streams or liveness change
+        // without it being added or removed (e.g. still starting up when it was announced).
+        let list = AudioDevices.physicalInputDevices()
+        if list != devices { return devicesChanged(list) }
         guard let pipeline else { reconcile(); return }
         let ticks = (pipeline.inputTicks, pipeline.outputTicks)
         stalledChecks = (ticks.0 == lastTicks.0 || ticks.1 == lastTicks.1) ? stalledChecks + 1 : 0
@@ -380,18 +441,29 @@ final class AppController {
         }
         driverInstalled = sink != nil
 
+        let chosen = deviceUID.flatMap { availableDevice(for: $0) }
+        let device = chosen ?? deviceUID.flatMap { standInDevice(for: $0) }
+        if chosen?.uid != chosenDeviceUID { chosenDeviceUID = chosen?.uid }
+        if device?.uid != activeDeviceUID {
+            if let device, chosen == nil, let uid = deviceUID {
+                log.notice("\(self.name(ofDevice: uid), privacy: .public) unavailable, using \(device.name, privacy: .public)")
+            }
+            activeDeviceUID = device?.uid
+        }
+
         guard enabled, !suspended else { return idle(.off) }
         guard let sink else { return idle(.driverMissing) }
         guard let uid = deviceUID else { return idle(.noDevice) }
-        guard devices.contains(where: { $0.uid == uid }), let input = AudioDevices.deviceID(forUID: uid),
+        guard let device, let input = AudioDevices.deviceID(forUID: device.uid),
               AudioDevices.isAlive(input) else { return idle(.deviceLost(name(ofDevice: uid))) }
+        let replacing = chosen == nil ? name(ofDevice: uid) : nil
 
         let permission = AVCaptureDevice.authorizationStatus(for: .audio)
         if permission == .denied || permission == .restricted { return idle(.permissionDenied) }
         guard demanded else { return idle(.standby) }
 
-        let key = "\(uid)|\(input)|\(sink)|\(AudioDevices.nominalSampleRate(input))"
-        if key == runningKey, pipeline != nil { return }
+        let key = "\(device.uid)|\(input)|\(sink)|\(AudioDevices.nominalSampleRate(input))"
+        if key == runningKey, pipeline != nil { return updateRunningStatus(device.name, replacing: replacing) }
 
         switch permission {
         case .authorized: break
@@ -405,10 +477,16 @@ final class AppController {
             return
         default: return idle(.permissionDenied)
         }
-        start(input: input, sink: sink, key: key, name: name(ofDevice: uid))
+        start(input: input, sink: sink, key: key, name: device.name, replacing: replacing)
     }
 
-    private func start(input: AudioObjectID, sink: AudioObjectID, key: String, name: String) {
+    /// Keeps the running status in line when only the stand-in note changes (e.g. the chosen
+    /// microphone was re-picked as the device already running).
+    private func updateRunningStatus(_ name: String, replacing: String?) {
+        if status.isRunning { status = .running(name, replacing: replacing) }
+    }
+
+    private func start(input: AudioObjectID, sink: AudioObjectID, key: String, name: String, replacing: String?) {
         stopPipeline()
         if let spareChain { // the pipeline is stopped, so the used chain can go
             if let chain { vc_destroy(chain) }
@@ -430,11 +508,13 @@ final class AppController {
         runningKey = key
         lastTicks = (-1, -1)
         stalledChecks = 0
-        deviceListeners = [kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyNominalSampleRate].compactMap {
-            AudioDevices.listen(input, $0) { [weak self] in self?.reconcile() }
-        }
+        // A device that dies drops out of the device list, so a stand-in can take over at once.
+        deviceListeners = [
+            AudioDevices.listen(input, kAudioDevicePropertyDeviceIsAlive) { [weak self] in self?.devicesChanged() },
+            AudioDevices.listen(input, kAudioDevicePropertyNominalSampleRate) { [weak self] in self?.reconcile() },
+        ].compactMap { $0 }
         log.notice("Running: \(name, privacy: .public) at \(pipeline.inputRate, privacy: .public) Hz -> \(DriverUID.sink, privacy: .public)")
-        status = .running(name)
+        status = .running(name, replacing: replacing)
     }
 
     /// Stops the pipeline and keeps the chain. Restarts (device switch, rate change, stall, wake)

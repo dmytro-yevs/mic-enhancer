@@ -12,7 +12,20 @@ enum DriverUID {
 struct InputDevice: Identifiable, Hashable, Sendable {
     let uid: String
     let name: String
+    /// Identifies the hardware model. Unlike `uid`, which for USB devices includes the port
+    /// location, it stays the same when the device is plugged into another port or hub.
+    let modelUID: String?
+    let transport: UInt32
     var id: String { uid }
+
+    var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
+    /// Opening its input has side effects beyond this app: a Bluetooth headset drops to its
+    /// low-quality call profile, a Continuity microphone takes over the iPhone.
+    var isBluetoothOrContinuity: Bool {
+        [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
+         kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless]
+            .contains(transport)
+    }
 }
 
 /// Thin, read-mostly wrappers around the CoreAudio HAL object API.
@@ -88,14 +101,17 @@ enum AudioDevices {
         scalar(device, kAudioDevicePropertyDeviceIsRunningSomewhere, default: UInt32(0)) != 0
     }
 
-        /// Physical capture devices, excluding our own, virtual and aggregate devices.
+    /// Usable physical capture devices: alive, with input channels, excluding our own,
+    /// virtual and aggregate devices.
     static func physicalInputDevices() -> [InputDevice] {
         allDeviceIDs().compactMap { id in
-            guard channelCount(id, scope: kAudioObjectPropertyScopeInput) > 0,
+            guard channelCount(id, scope: kAudioObjectPropertyScopeInput) > 0, isAlive(id),
                   let uid = string(id, kAudioDevicePropertyDeviceUID), !uid.hasPrefix(DriverUID.prefix) else { return nil }
             let transport = scalar(id, kAudioDevicePropertyTransportType, default: UInt32(0))
             guard transport != kAudioDeviceTransportTypeVirtual, transport != kAudioDeviceTransportTypeAggregate else { return nil }
-            return InputDevice(uid: uid, name: string(id, kAudioObjectPropertyName) ?? uid)
+            return InputDevice(uid: uid, name: string(id, kAudioObjectPropertyName) ?? uid,
+                               modelUID: string(id, kAudioDevicePropertyModelUID),
+                               transport: transport)
         }
     }
 

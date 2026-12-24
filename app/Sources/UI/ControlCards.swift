@@ -90,18 +90,33 @@ struct TestRow: View {
 struct MicrophoneCard: View {
     @Bindable var controller: AppController
 
+    private var chosenAvailable: Bool { controller.chosenDeviceUID != nil }
+
+    /// Selects the chosen microphone's current entry even when it came back under a new UID.
+    private var selection: Binding<String?> {
+        Binding(get: { controller.chosenDeviceUID ?? controller.deviceUID },
+                set: { controller.deviceUID = $0 })
+    }
+
+    /// The chosen microphone is unavailable and another one stands in for it.
+    private var standIn: String? {
+        guard !chosenAvailable, let active = controller.activeDeviceUID else { return nil }
+        return controller.name(ofDevice: active)
+    }
+
     private var deviceName: String {
         guard let uid = controller.deviceUID else { return "No microphone" }
-        let name = controller.name(ofDevice: uid)
-        return controller.devices.contains { $0.uid == uid } ? name : "\(name) (disconnected)"
+        if let standIn { return standIn }
+        if let chosen = controller.chosenDeviceUID { return controller.name(ofDevice: chosen) }
+        return "\(controller.name(ofDevice: uid)) (disconnected)"
     }
 
     var body: some View {
         VStack(spacing: 0) {
             Menu {
-                Picker("Microphone to enhance", selection: $controller.deviceUID) {
+                Picker("Microphone to enhance", selection: selection) {
                     ForEach(controller.devices) { Text($0.name).tag(Optional($0.uid)) }
-                    if let uid = controller.deviceUID, !controller.devices.contains(where: { $0.uid == uid }) {
+                    if let uid = controller.deviceUID, !chosenAvailable {
                         Text("\(controller.name(ofDevice: uid)) (disconnected)").tag(Optional(uid))
                     }
                 }
@@ -129,6 +144,16 @@ struct MicrophoneCard: View {
             .buttonStyle(HoverButtonStyle(radius: 7, pressedScale: 1))
             .menuIndicator(.hidden)
             .padding(.horizontal, -4)
+
+            if standIn != nil, let uid = controller.deviceUID {
+                Text("\(controller.name(ofDevice: uid)) is disconnected. Switches back when it reconnects.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 26)
+                    .padding(.bottom, 2)
+            }
 
             HStack(spacing: 10) {
                 Text("Input boost")

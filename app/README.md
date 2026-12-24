@@ -60,6 +60,16 @@ physical mic --AUHAL input (channel 0, device rate)--> SPSC ring
   device's sample rate or alive state changes, after sleep/wake, and when a 2 s health check finds
   the audio callbacks stalled. None of this starts the pipeline in standby. Status shows driver
   missing, device disconnected, permission denied, standby or running.
+- Device identity: a USB device's UID includes its port location, so the same device can come
+  back under a new UID. When the chosen UID is missing, a device with the same name and model UID
+  (`kAudioDevicePropertyModelUID`) counts as the chosen one; the stored choice is not rewritten,
+  and the exact UID wins once it is back. The same 2 s health check re-reads the device list, so
+  devices whose input streams or alive state change without an add/remove notification are seen.
+- Stand-in: while the chosen microphone is unavailable, another one is used, picked from earlier
+  choices, then the built-in microphone, then the system default input, then any other. Bluetooth
+  and Continuity microphones the user never chose come last, since opening them switches a
+  headset to its call profile or takes over the iPhone. The status and the microphone card name
+  the stand-in, and the app switches back as soon as the chosen microphone returns.
 - Microphone permission is requested the first time capture is about to start.
 
 ## Logs
