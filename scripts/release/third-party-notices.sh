@@ -40,11 +40,14 @@ trap 'rm -rf "$TMP"' EXIT
 SEEN="$TMP/seen"
 : > "$SEEN"
 
+# macOS has shasum, Git Bash has sha256sum.
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
+
 # Writes a license file as a fenced block, or a reference to an identical one
 # written earlier. $1 = file, $2 = label for later references.
 emit_text() {
     local file="$1" label="$2" sum previous
-    sum="$(shasum -a 256 "$file" | awk '{print $1}')"
+    sum="$(sha256 "$file" | awk '{print $1}')"
     previous="$(awk -v s="$sum" '$1 == s { $1 = ""; sub(/^ /, ""); print; exit }' "$SEEN")"
     if [[ -n "$previous" ]]; then
         printf '%s: same text as %s.\n\n' "$(basename "$file")" "$previous"
