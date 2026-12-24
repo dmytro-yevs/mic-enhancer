@@ -7,16 +7,6 @@
     <!-- Colors are added by Theme.Apply as <Name>Brush. -->
     <FontFamily x:Key="AppFont">pack://application:,,,/Fonts/#Inter</FontFamily>
 
-    <Style x:Key="FocusRing">
-      <Setter Property="Control.Template">
-        <Setter.Value>
-          <ControlTemplate>
-            <Rectangle Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" RadiusX="7" RadiusY="7" Margin="-1" />
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
     <!-- Text styles. Sizes are the same points as in the macOS app; Inter needs one weight more
          than San Francisco to look the same. -->
     <Style x:Key="Secondary" TargetType="TextBlock">
@@ -38,9 +28,11 @@
       <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
 
+    <!-- No focus ring anywhere, as on macOS: keyboard navigation works, the ring clashes with the custom controls. -->
+
     <!-- Plain row or link button: hover fill and a slight press scale. -->
     <Style x:Key="HoverButton" TargetType="ButtonBase">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="ui:Press.Radius" Value="7" />
@@ -68,7 +60,7 @@
 
     <!-- Press feedback only, for controls that draw their own background. -->
     <Style x:Key="PlainButton" TargetType="ButtonBase">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Template">
@@ -84,7 +76,7 @@
 
     <!-- Small push button: neutral fill, or accent with white text. -->
     <Style x:Key="PillButton" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Background" Value="{DynamicResource Fill2Brush}" />
       <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
       <Setter Property="FontSize" Value="12.5" />
@@ -111,7 +103,7 @@
     </Style>
 
     <Style x:Key="SegmentButton" TargetType="RadioButton">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}" />
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -132,17 +124,7 @@
     <Style x:Key="Switch" TargetType="ToggleButton">
       <Setter Property="Width" Value="43" />
       <Setter Property="Height" Value="19" />
-      <Setter Property="FocusVisualStyle">
-        <Setter.Value>
-          <Style>
-            <Setter Property="Control.Template">
-              <Setter.Value>
-                <ControlTemplate><Rectangle Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" RadiusX="12" RadiusY="12" Margin="-3" /></ControlTemplate>
-              </Setter.Value>
-            </Setter>
-          </Style>
-        </Setter.Value>
-      </Setter>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">

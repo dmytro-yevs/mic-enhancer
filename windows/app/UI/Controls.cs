@@ -65,6 +65,7 @@ public sealed class BoostSlider : Slider
         LargeChange = 6;
         Height = 24;
         Focusable = true;
+        FocusVisualStyle = null;
         Loaded += (_, _) => Theme.Changed += InvalidateVisual;
         Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
     }
@@ -120,14 +121,6 @@ public sealed class BoostSlider : Slider
             dc.DrawRoundedRectangle(new LinearGradientBrush(Theme.WithAlpha(Theme.AccentColor, 0.04), Theme.WithAlpha(Theme.AccentColor, 0.38), 0),
                 null, new Rect(0, 0, _glow * w, h), r, r);
         dc.Pop();
-        if (IsKeyboardFocused && InputManager.Current.MostRecentInputDevice is KeyboardDevice)
-            dc.DrawRoundedRectangle(null, new Pen(Theme.Accent, 1.5), new Rect(0.75, 0.75, w - 1.5, h - 1.5), r, r);
-    }
-
-    protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnIsKeyboardFocusedChanged(e);
-        InvalidateVisual();
     }
 }
 
