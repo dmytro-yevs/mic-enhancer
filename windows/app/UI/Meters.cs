@@ -14,6 +14,8 @@ public abstract class MeterElement : FrameworkElement
         Unloaded += (_, _) => Theme.Changed -= InvalidateVisual;
     }
 
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new GroupPeer(this);
+
     /// <summary>Level-to-height curve of all waveforms: dB to 0...1, expanded so quiet noise stays visible.</summary>
     public static double Level(float db) => Math.Pow(Math.Clamp((db + 66) / 66, 0, 1), 1.6);
 
@@ -204,6 +206,9 @@ public sealed class LevelMap : MeterElement
 
     public void Show(TakeResult? result, Take? playing, double position)
     {
+        if (result != _result && result is not null)
+            System.Windows.Automation.AutomationProperties.SetName(this,
+                $"Voice {Format.Signed(result.Enhanced.VoiceDb - result.Original.VoiceDb)} dB, noise {result.Original.NoiseDb - result.Enhanced.NoiseDb:0} dB quieter");
         (_result, _playing, _position) = (result, playing, position);
         InvalidateVisual();
     }

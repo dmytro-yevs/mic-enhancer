@@ -12,7 +12,7 @@ extern "C" {
 #include "TakeRecorder.h"
 #include "voice_chain.h"
 
-enum { ME_ID_CHARS = 128, ME_NAME_CHARS = 128 };
+enum { ME_ID_CHARS = 128, ME_NAME_CHARS = 128, ME_MODEL_CHARS = 256 };
 
 // ---- Endpoints (endpoints.cpp). Callable from any thread; each call may take a few ms. ----
 
@@ -21,7 +21,7 @@ enum { ME_KIND_OTHER = 0, ME_KIND_BUILT_IN = 1, ME_KIND_BLUETOOTH = 2 };
 typedef struct {
     wchar_t id[ME_ID_CHARS];
     wchar_t name[ME_NAME_CHARS];
-    wchar_t model[ME_ID_CHARS]; // hardware model; unlike the id it does not change with the USB port
+    wchar_t model[ME_MODEL_CHARS]; // hardware, product and input name; unlike the id it survives another USB port
     int32_t kind;
 } me_microphone;
 
@@ -37,6 +37,9 @@ typedef struct {
 // Finds the VB-CABLE endpoints by hardware ID, so renaming them does not matter.
 // Returns 1 when both sides exist.
 int32_t me_find_cable(me_cable *out);
+
+// 1 when the VB-CABLE driver is present, even if its endpoints are disabled or did not appear yet.
+int32_t me_cable_installed(void);
 
 // Default endpoint for a flow (0 render, 1 capture) and role (0 console, 1 multimedia,
 // 2 communications). The buffers hold ME_ID_CHARS and ME_NAME_CHARS.

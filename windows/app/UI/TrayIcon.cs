@@ -20,6 +20,7 @@ public sealed class TrayIcon : IDisposable
     private string _tip = "Mic Enhancer";
     private (IconKind Kind, bool Dark, int Size)? _shown;
     private IconKind _kind = IconKind.Mic;
+    private long _lastKeySelect;
 
     public TrayIcon()
     {
@@ -31,6 +32,19 @@ public sealed class TrayIcon : IDisposable
     }
 
     public event Action? Clicked;
+
+    /// <summary>A mouse button is down on the icon.</summary>
+    public bool IsPressed
+    {
+        get
+        {
+            const int left = 1, right = 2;
+            if (Win32.GetAsyncKeyState(left) >= 0 && Win32.GetAsyncKeyState(right) >= 0) return false;
+            Win32.GetCursorPos(out var p);
+            var icon = Bounds();
+            return p.X >= icon.Left && p.X < icon.Right && p.Y >= icon.Top && p.Y < icon.Bottom;
+        }
+    }
 
     public void Update(IconKind kind, string tip)
     {
@@ -71,7 +85,11 @@ public sealed class TrayIcon : IDisposable
     {
         if (message == CallbackMessage)
         {
-            if ((lParam.ToInt64() & 0xFFFF) is Select or KeySelect or ContextMenu) Clicked?.Invoke();
+            var notification = lParam.ToInt64() & 0xFFFF;
+            // Windows reports Enter twice.
+            var repeated = notification == KeySelect && Environment.TickCount64 - _lastKeySelect < 200;
+            if (notification == KeySelect) _lastKeySelect = Environment.TickCount64;
+            if (notification is Select or KeySelect or ContextMenu && !repeated) Clicked?.Invoke();
             handled = true;
         }
         else if (message == _taskbarCreated) AddToTaskbar(); // Explorer restarted

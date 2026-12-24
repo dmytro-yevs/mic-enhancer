@@ -39,14 +39,14 @@ public enum TakeState { Idle = 0, Armed = 1, Recording = 2, Done = 3 }
 internal static class Native
 {
     private const string Dll = "mic_enhancer_core.dll";
-    private const int IdChars = 128, NameChars = 128;
+    private const int IdChars = 128, NameChars = 128, ModelChars = 256;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct Microphone
     {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = IdChars)] public string Id;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = NameChars)] public string Name;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = IdChars)] public string Model;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = ModelChars)] public string Model;
         public DeviceKind Kind;
     }
 
@@ -88,6 +88,7 @@ internal static class Native
     // Endpoints
     [DllImport(Dll)] public static extern int me_list_microphones([Out] Microphone[] list, int capacity);
     [DllImport(Dll)] public static extern int me_find_cable(out Cable cable);
+    [DllImport(Dll)] public static extern int me_cable_installed();
     [DllImport(Dll, CharSet = CharSet.Unicode)] private static extern int me_default_endpoint(int flow, int role, [Out] char[] id, [Out] char[] name);
     [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int me_set_default_endpoint(string id, int role);
     [DllImport(Dll, CharSet = CharSet.Unicode)] public static extern int me_set_endpoint_visible(string id, int visible);

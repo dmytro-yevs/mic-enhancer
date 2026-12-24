@@ -131,6 +131,13 @@ public sealed class BoostSlider : Slider
     }
 }
 
+/// <summary>Exposes the automation name of an element that has no automation peer of its own.</summary>
+internal sealed class GroupPeer(FrameworkElement owner) : FrameworkElementAutomationPeer(owner)
+{
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+    protected override string GetClassNameCore() => Owner.GetType().Name;
+}
+
 /// <summary>Light / Balanced / Strong / Max segmented control with a sliding thumb.</summary>
 public sealed class StrengthPicker : Grid
 {
@@ -169,6 +176,8 @@ public sealed class StrengthPicker : Grid
 
     public event Action<NoiseReductionLevel>? SelectionChanged;
 
+    protected override AutomationPeer OnCreateAutomationPeer() => new GroupPeer(this);
+
     public NoiseReductionLevel Selection
     {
         set
@@ -194,9 +203,13 @@ public sealed class StrengthPicker : Grid
     }
 }
 
-/// <summary>Row or round button that reports itself as a toggle to screen readers; the owner sets the state.</summary>
+/// <summary>
+/// Toggle that asks its owner to change the state instead of changing it itself. The request comes for
+/// clicks, the keyboard and screen readers alike.
+/// </summary>
 public sealed class StateButton : ToggleButton
 {
-    /// <summary>A click asks the owner to change the state instead of changing it here.</summary>
-    protected override void OnToggle() { }
+    public event EventHandler? ToggleRequested;
+
+    protected override void OnToggle() => ToggleRequested?.Invoke(this, EventArgs.Empty);
 }

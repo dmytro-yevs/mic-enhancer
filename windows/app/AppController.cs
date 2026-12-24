@@ -77,7 +77,9 @@ public sealed class AppController : IDisposable
     private bool _suspended, _demanded, _panelVisible, _testDemand, _disposed, _changePending;
 
     private IntPtr _chain, _spareChain, _pipeline;
-    private bool _preparingSpare, _chainFailed;
+    private bool _preparingSpare, _chainFailed, _streaming;
+    private DateTime _chainRetryAt, _guardAt;
+    private AppStatus? _runningStatus;
     /// <summary>An app recorded from the chain, so it still holds that app's audio. Runs only for
     /// live monitoring or a mic test carry over just the user's own signal and do not count.</summary>
     private bool _chainUsed;
@@ -92,7 +94,7 @@ public sealed class AppController : IDisposable
         _watcher = new AudioWatcher(Apply);
         _saveTimer = Timer(0.4, () => { _saveTimer!.Stop(); _settings.Save(); });
         _healthTimer = Timer(2, HealthCheck);
-        _pipelineTimer = Timer(0.2, CheckPipeline);
+        _pipelineTimer = Timer(0.1, CheckPipeline);
         _releaseTimer = Timer(ReleaseDelay.TotalSeconds, Release);
         _resumeTimer = Timer(1.5, () => { _resumeTimer!.Stop(); SetSuspended(false); });
         LaunchAtLogin = Autostart.IsEnabled;
@@ -203,6 +205,7 @@ public sealed class AppController : IDisposable
         PrepareSpare(); // loads the noise model, so the first start does not wait for it
         _healthTimer.Start();
         _watcher.Start();
+        if (DriverSetup.IsUnfinished) Task.Run(() => { DriverSetup.FinishElevated(); _watcher.Refresh(); });
     }
 
     public void Dispose()
@@ -270,13 +273,23 @@ public sealed class AppController : IDisposable
         RaiseChanged();
     }
 
-    /// <summary>Repeats what the driver setup does, once per cable: after a setup that needed a restart the devices appear only now.</summary>
+    /// <summary>
+    /// Keeps Sonar away from our cable when the driver setup could not: Sonar was not running then, or was
+    /// installed later. Tries once a minute until Sonar agrees.
+    /// </summary>
     private void GuardSonar(AudioSnapshot snapshot)
     {
-        if (snapshot is not { CableMicId: { } mic, CableSinkId: { } sink } || _settings.GuardedCableId == sink || !DriverSetup.OwnsCable) return;
-        _settings.GuardedCableId = sink;
-        Save();
-        Task.Run(() => SonarRouting.Connect()?.KeepAwayFrom(mic, sink));
+        if (snapshot.CableSinkId is not { } sink || _settings.GuardedCableId == sink || DateTime.UtcNow < _guardAt ||
+            !SonarRouting.IsInstalled || !DriverSetup.OwnsCable) return;
+        _guardAt = DateTime.UtcNow.AddMinutes(1);
+        Task.Run(() => Native.me_find_cable(out var cable) != 0 && SonarRouting.Connect() is { } sonar &&
+                       sonar.KeepAwayFrom(cable.MicId, cable.SinkId, cable.ExtraId))
+            .ContinueWith(done => _dispatcher.BeginInvoke(() =>
+            {
+                if (_disposed || !done.IsCompletedSuccessfully || !done.Result) return;
+                _settings.GuardedCableId = sink;
+                Save();
+            }));
     }
 
     private string? PreferredDevice() =>
@@ -370,10 +383,17 @@ public sealed class AppController : IDisposable
         if (_panelVisible || _demanded || Status.Kind is not (StatusKind.Standby or StatusKind.Off) || ++_healthTicks % 5 == 0) _watcher.Refresh();
     }
 
-    /// <summary>The streams open and fail on their own threads; this picks up a failure.</summary>
+    /// <summary>The streams open and fail on their own threads; this picks up the result.</summary>
     private void CheckPipeline()
     {
-        if (_pipeline == IntPtr.Zero || Native.PipelineStatus(_pipeline, out _, out _, out var error, out var step) != StreamState.Failed) return;
+        if (_pipeline == IntPtr.Zero) return;
+        var state = Native.PipelineStatus(_pipeline, out _, out _, out var error, out var step);
+        if (state == StreamState.Running && !_streaming)
+        {
+            _streaming = true;
+            Status = _runningStatus!;
+        }
+        if (state != StreamState.Failed) return;
         Log.Write($"Audio failed: could not {step} (0x{error:X8})");
         StopPipeline();
         if (DeviceGone.Contains(error))
@@ -447,7 +467,11 @@ public sealed class AppController : IDisposable
         else
         {
             var status = new AppStatus(StatusKind.Running, device.Name, chosen is null ? NameOf(DeviceId) : null);
-            if (_pipeline != IntPtr.Zero && _running == (device.Id, audio.CableSinkId)) Status = status;
+            if (_pipeline != IntPtr.Zero && _running == (device.Id, audio.CableSinkId))
+            {
+                _runningStatus = status;
+                if (_streaming) Status = status; // until then the previous status stays
+            }
             else if (DateTime.UtcNow >= _retryAt) Start(device.Id, audio.CableSinkId, status);
         }
     }
@@ -465,7 +489,7 @@ public sealed class AppController : IDisposable
         if (_chain == IntPtr.Zero)
         {
             if (_chainFailed) Status = new(StatusKind.Failed, "could not load the noise model");
-            else PrepareSpare(); // starts once it is loaded
+            PrepareSpare(); // starts once it is loaded
             return;
         }
         Monitor.ClearHistory(); // no audio thread runs between stop and start
@@ -479,8 +503,9 @@ public sealed class AppController : IDisposable
         _running = (micId, sinkId);
         _lastTicks = (-1, -1);
         _stalledChecks = 0;
+        _streaming = false;
+        _runningStatus = status;
         _pipelineTimer.Start();
-        Status = status;
     }
 
     /// <summary>Stops the pipeline and keeps the chain, so a restart resumes without loading the model.</summary>
@@ -507,7 +532,7 @@ public sealed class AppController : IDisposable
 
     private void PrepareSpare()
     {
-        if (_preparingSpare) return;
+        if (_preparingSpare || DateTime.UtcNow < _chainRetryAt) return;
         _preparingSpare = true;
         var model = Path.Combine(AppContext.BaseDirectory, "DeepFilterNet3_onnx.tar.gz");
         var parameters = CurrentParams();
@@ -522,9 +547,10 @@ public sealed class AppController : IDisposable
             }
             _chainFailed = chain == IntPtr.Zero;
             if (_chainFailed) Log.Write($"Could not load the noise model {model}: {loaded.Exception?.InnerException?.Message}");
+            if (_chainFailed) _chainRetryAt = DateTime.UtcNow.AddSeconds(10);
             _spareChain = chain;
             ApplyParams(); // the settings may have changed while it loaded
-            Reconcile();
+            if (_pipeline == IntPtr.Zero) Reconcile();
         }));
     }
 

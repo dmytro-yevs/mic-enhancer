@@ -147,11 +147,20 @@ HRESULT OpenCapture(IMMDevice *device, bool raw, HANDLE event, ComPtr<IAudioClie
     WAVEFORMATEX *mix = nullptr;
     hr = client->GetMixFormat(&mix);
     if (FAILED(hr)) return hr;
-    channels = mix->nChannels; // keeps the layout: we take channel 0, not a down-mix
+    // Keeps the channel layout: we take channel 0, not a down-mix. More than two channels need the
+    // extensible format.
+    channels = mix->nChannels;
+    WAVEFORMATEXTENSIBLE format{};
+    format.Format = FloatFormat(channels);
+    format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+    format.Format.cbSize = sizeof format - sizeof format.Format;
+    format.Samples.wValidBitsPerSample = 32;
+    format.SubFormat = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    format.dwChannelMask = mix->wFormatTag == WAVE_FORMAT_EXTENSIBLE ? reinterpret_cast<WAVEFORMATEXTENSIBLE *>(mix)->dwChannelMask
+                         : channels == 1 ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO;
     CoTaskMemFree(mix);
-    const WAVEFORMATEX format = FloatFormat(channels);
     // 100 ms of capture buffer rides out a slow frame; it does not add latency.
-    hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, kStreamFlags, 1'000'000, 0, &format, nullptr);
+    hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, kStreamFlags, 1'000'000, 0, &format.Format, nullptr);
     return SUCCEEDED(hr) ? client->SetEventHandle(event) : hr;
 }
 

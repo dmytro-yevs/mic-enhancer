@@ -12,20 +12,24 @@ namespace MicEnhancer;
 /// </summary>
 internal sealed class SonarRouting
 {
+    private static readonly string PropertiesFile =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SteelSeries", "GG", "coreProps.json");
+
     private readonly HttpClient _http;
     private readonly string _address;
     private Dictionary<string, string> _routes = [];
 
     private SonarRouting(HttpClient http, string address) => (_http, _address) = (http, address);
 
+    public static bool IsInstalled => File.Exists(PropertiesFile);
+
     /// <summary>Connects to a running Sonar and remembers its routing; null when Sonar is not in use.</summary>
     public static SonarRouting? Connect()
     {
         try
         {
-            var properties = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SteelSeries", "GG", "coreProps.json");
-            if (!File.Exists(properties)) return null;
-            var engine = JsonNode.Parse(File.ReadAllText(properties))?["ggEncryptedAddress"]?.GetValue<string>();
+            if (!IsInstalled) return null;
+            var engine = JsonNode.Parse(File.ReadAllText(PropertiesFile))?["ggEncryptedAddress"]?.GetValue<string>();
             if (!Uri.TryCreate($"https://{engine}/subApps", UriKind.Absolute, out var apps) || !apps.IsLoopback) return null;
 
             // The engine uses a self-signed certificate; only this machine is ever contacted.
@@ -47,9 +51,9 @@ internal sealed class SonarRouting
 
     /// <summary>
     /// Takes the cable's devices out of Sonar's automatic switching and puts back the channels that moved to
-    /// them. Sonar reacts to new devices with a delay, so this watches it for a few seconds.
+    /// them. Sonar reacts to new devices with a delay, so this watches it for a few seconds. Returns whether Sonar accepted all of it.
     /// </summary>
-    public void KeepAwayFrom(params string[] deviceIds)
+    public bool KeepAwayFrom(params string[] deviceIds)
     {
         try
         {
@@ -73,10 +77,12 @@ internal sealed class SonarRouting
                 Thread.Sleep(1000);
             }
             Log.Write(pending.Count == 0 ? "Sonar will not switch to the cable" : "Sonar did not accept the cable as excluded");
+            return pending.Count == 0;
         }
         catch (Exception e) when (IsExpected(e))
         {
             Log.Write($"SteelSeries Sonar could not be adjusted: {e.Message}");
+            return false;
         }
     }
 

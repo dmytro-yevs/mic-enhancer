@@ -20,6 +20,7 @@ EXPORTS
   me_take_recorder_processed
   me_list_microphones
   me_find_cable
+  me_cable_installed
   me_default_endpoint
   me_set_default_endpoint
   me_set_endpoint_visible

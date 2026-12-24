@@ -8,6 +8,7 @@
 #include <functiondiscoverykeys_devpkey.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // Name of the bus driver that reported the device: USB, HDAUDIO, BTHENUM, ROOT (software), ...
@@ -16,6 +17,9 @@ DEFINE_PROPERTYKEY(kDeviceEnumerator, 0xa45c254e, 0xdf1c, 0x4efd, 0x80, 0x20, 0x
 DEFINE_PROPERTYKEY(kDeviceInstance, 0xb3f8fa53, 0x0004, 0x438e, 0x90, 0x03, 0x51, 0xa4, 0x6e, 0x13, 0x9b, 0xfc, 2);
 // Product name of that device, without the "2- " prefix Windows adds to its other names.
 DEFINE_PROPERTYKEY(kDeviceName, 0xb3f8fa53, 0x0004, 0x438e, 0x90, 0x03, 0x51, 0xa4, 0x6e, 0x13, 0x9b, 0xfc, 6);
+
+// PKEY_AudioEndpoint_FormFactor
+DEFINE_PROPERTYKEY(kFormFactor, 0x1da5d803, 0xd492, 0x4edd, 0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e, 0);
 
 namespace {
 
@@ -40,7 +44,8 @@ struct __declspec(uuid("f8679f50-850a-41cf-9c72-430f290290c8")) IPolicyConfig : 
 class __declspec(uuid("870af99c-171d-4f9e-af0d-e63df40c2bc9")) PolicyConfigClient;
 
 struct Endpoint {
-    std::wstring id, friendly_name, device_name, enumerator, instance;
+    std::wstring id, name, friendly_name, device_name, enumerator, instance;
+    UINT32 form_factor = UnknownFormFactor;
 };
 
 std::wstring ReadString(IPropertyStore *store, const PROPERTYKEY &key) {
@@ -59,10 +64,15 @@ bool Describe(IMMDevice *device, Endpoint &out) {
     CoTaskMemFree(id);
     ComPtr<IPropertyStore> store;
     if (FAILED(device->OpenPropertyStore(STGM_READ, &store))) return false;
+    out.name = ReadString(store.Get(), PKEY_Device_DeviceDesc);
     out.friendly_name = ReadString(store.Get(), PKEY_Device_FriendlyName);
     out.device_name = ReadString(store.Get(), kDeviceName);
     out.enumerator = ReadString(store.Get(), kDeviceEnumerator);
     out.instance = ReadString(store.Get(), kDeviceInstance);
+    PROPVARIANT form;
+    PropVariantInit(&form);
+    if (SUCCEEDED(store->GetValue(kFormFactor, &form)) && form.vt == VT_UI4) out.form_factor = form.ulVal;
+    PropVariantClear(&form);
     const size_t dot = out.instance.find(L"}.");
     if (dot != std::wstring::npos) out.instance.erase(0, dot + 2);
     return true;
@@ -83,10 +93,10 @@ std::vector<Endpoint> ActiveEndpoints(EDataFlow flow) {
     return list;
 }
 
-bool IsCable(const Endpoint &e) {
+// Whether a present device, given by its instance ID, is VB-CABLE.
+bool IsCableDevice(const wchar_t *instance) {
     DEVINST node = 0;
-    if (e.instance.empty() || CM_Locate_DevNodeW(&node, const_cast<DEVINSTID_W>(e.instance.c_str()),
-                                                 CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return false;
+    if (!*instance || CM_Locate_DevNodeW(&node, const_cast<DEVINSTID_W>(instance), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return false;
     wchar_t ids[1024] = {};
     ULONG bytes = sizeof ids - 2 * sizeof(wchar_t); // keeps the list terminated
     if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_HARDWAREID, nullptr, ids, &bytes, 0) != CR_SUCCESS) return false;
@@ -95,8 +105,11 @@ bool IsCable(const Endpoint &e) {
     return false;
 }
 
-// VB-CABLE has a second playback side that carries 16 channels ("CABLE In 16ch").
-bool IsExtraCableInput(const Endpoint &e) { return e.friendly_name.find(L"16") != std::wstring::npos; }
+bool IsCable(const Endpoint &e) { return IsCableDevice(e.instance.c_str()); }
+
+// VB-CABLE has a second playback side with 16 channels ("CABLE In 16ch"). It reports itself as a
+// line output, the main one as speakers; users can change the names but not this.
+bool IsExtraCableInput(const Endpoint &e) { return e.form_factor == LineLevel; }
 
 bool StartsWith(const std::wstring &s, const wchar_t *prefix) {
     return _wcsnicmp(s.c_str(), prefix, wcslen(prefix)) == 0;
@@ -131,8 +144,9 @@ int32_t me_list_microphones(me_microphone *out, int32_t capacity) {
         me_microphone &m = out[n++];
         m = {};
         Copy(m.id, e.id);
-        // USB\VID_1038&PID_12E0&MI_00\7&27364E6B&0&0000: the last part belongs to the unit and port.
-        Copy(m.model, e.instance.substr(0, e.instance.find_last_of(L'\\')));
+        // USB\VID_1038&PID_12E0&MI_00\7&27364E6B&0&0000: the last part belongs to the unit and port. All
+        // Bluetooth headsets share the rest, and all inputs of a sound card the whole ID, so add the names.
+        Copy(m.model, e.instance.substr(0, e.instance.find_last_of(L'\\')) + L"|" + e.device_name + L"|" + e.name);
         m.kind = KindOf(e);
         // An external microphone is known by its product name. Sound cards (several inputs behind
         // one name) and equal products need the full name.
@@ -154,7 +168,19 @@ int32_t me_find_cable(me_cable *out) {
         if (IsExtraCableInput(e)) Copy(out->extra_id, e.id);
         else if (!out->sink_id[0]) Copy(out->sink_id, e.id);
     }
+    if (!out->sink_id[0]) std::swap(out->sink_id, out->extra_id); // the main side is disabled
     return out->mic_id[0] && out->sink_id[0];
+}
+
+int32_t me_cable_installed(void) {
+    constexpr ULONG filter = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
+    ULONG chars = 0;
+    if (CM_Get_Device_ID_List_SizeW(&chars, L"ROOT", filter) != CR_SUCCESS || chars == 0) return 0;
+    std::vector<wchar_t> ids(chars + 1);
+    if (CM_Get_Device_ID_ListW(L"ROOT", ids.data(), chars, filter) != CR_SUCCESS) return 0;
+    for (const wchar_t *id = ids.data(); *id; id += wcslen(id) + 1)
+        if (IsCableDevice(id)) return 1;
+    return 0;
 }
 
 int32_t me_default_endpoint(int32_t flow, int32_t role, wchar_t *id, wchar_t *name) {

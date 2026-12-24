@@ -92,6 +92,9 @@ begin
   Log(Format('Driver setup exit code: %d', [Code]));
   if Code = RestartNeeded then
     DriverNeedsRestart := True
+  else if Code = -1 then
+    SuppressibleMsgBox('The VB-CABLE audio driver was not installed, because administrator rights were not given. Enhanced Microphone is not available without it.' + #13#10#13#10 +
+      'Run this setup again and confirm the Windows prompt.', mbError, MB_OK, IDOK)
   else if Code <> 0 then
     SuppressibleMsgBox('The VB-CABLE audio driver was not installed, so Enhanced Microphone is not available yet.' + #13#10#13#10 +
       'Check the internet connection and run this setup again. Details are in ' + ExpandConstant('{localappdata}\{#App}\log.txt') + '.', mbError, MB_OK, IDOK);

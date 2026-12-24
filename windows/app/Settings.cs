@@ -18,7 +18,7 @@ public sealed class Settings
     public Dictionary<string, string> DeviceNames { get; set; } = [];
     public Dictionary<string, string> DeviceModels { get; set; } = [];
 
-    /// <summary>The cable that SteelSeries Sonar was already kept away from.</summary>
+    /// <summary>The cable that SteelSeries Sonar has agreed to stay away from.</summary>
     public string? GuardedCableId { get; set; }
 
     private static readonly string FilePath = Path.Combine(

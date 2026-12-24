@@ -21,22 +21,25 @@ public static class Win32
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
 
-    public readonly record struct Screen(Rect Work, double Scale);
+    public readonly record struct Screen(Rect Bounds, Rect Work, double Scale);
 
-    /// <summary>Work area in pixels and scale factor of the monitor that shows <paramref name="rect"/>.</summary>
+    /// <summary>Bounds and work area in pixels and scale factor of the monitor that shows <paramref name="rect"/>.</summary>
     public static Screen MonitorAt(Rect rect)
     {
         const uint nearest = 2;
         var monitor = MonitorFromRect(ref rect, nearest);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         GetMonitorInfo(monitor, ref info);
-        return new Screen(info.Work, GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1);
+        return new Screen(info.Monitor, info.Work, GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1);
     }
 
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr window, int index, int value);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    public const int AnyProcess = -1;
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref Rect rect, uint flags);
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);

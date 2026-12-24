@@ -30,7 +30,7 @@
             </Border.Background>
             <ui:Icon Kind="Waveform" Brush="White" Weight="1.5" Width="17" Height="17" />
           </Border>
-          <ToggleButton x:Name="PowerSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" Click="OnPowerClick" AutomationProperties.Name="Enhancement" />
+          <ui:StateButton x:Name="PowerSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" ToggleRequested="OnPowerToggle" AutomationProperties.Name="Enhancement" />
           <StackPanel VerticalAlignment="Center" Margin="10,0,8,0">
             <TextBlock Text="Mic Enhancer" FontWeight="SemiBold" />
             <DockPanel Margin="0,1,0,0">
@@ -68,7 +68,7 @@
                   <TextBlock VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"><Run x:Name="RemovedValue" FontSize="30" FontWeight="SemiBold" /><Run Text=" dB" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}" /></TextBlock>
                 </DockPanel>
                 <DockPanel Height="20" Margin="0,2,0,0">
-                  <Button x:Name="DetailsButton" DockPanel.Dock="Right" Style="{StaticResource HoverButton}" ui:Press.Radius="6" Padding="6,2,4,2" Margin="0,0,-4,0" Click="OnDetailsClick">
+                  <Button x:Name="DetailsButton" DockPanel.Dock="Right" Style="{StaticResource HoverButton}" ui:Press.Radius="6" Padding="6,2,4,2" Margin="0,0,-4,0" Click="OnDetailsClick" AutomationProperties.Name="Details">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="Details" Style="{StaticResource Secondary}" FontSize="11.5" />
                       <ui:Icon Kind="ChevronDown" Weight="2.2" Width="9" Height="9" Margin="4,1,0,0" Brush="{DynamicResource SecondaryBrush}" RenderTransformOrigin="0.5,0.5">
@@ -206,7 +206,7 @@
           <!-- Cleanup -->
           <Border Style="{StaticResource Card}" Padding="10">
             <StackPanel>
-              <ui:StateButton x:Name="DenoiseRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" Click="OnDenoiseClick" AutomationProperties.Name="Noise reduction">
+              <ui:StateButton x:Name="DenoiseRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" ToggleRequested="OnDenoiseToggle" AutomationProperties.Name="Noise reduction">
                 <DockPanel>
                   <Grid Width="28" Height="28">
                     <Ellipse x:Name="DenoiseCircle" />
@@ -219,7 +219,7 @@
                 </DockPanel>
               </ui:StateButton>
               <ui:StrengthPicker x:Name="Strength" Margin="38,7,0,9" AutomationProperties.Name="Noise reduction strength" />
-              <ui:StateButton x:Name="AgcRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" Click="OnAgcClick" AutomationProperties.Name="Auto volume">
+              <ui:StateButton x:Name="AgcRow" Style="{StaticResource PlainButton}" ui:Press.Scale="0.99" Padding="0,1" ToggleRequested="OnAgcToggle" AutomationProperties.Name="Auto volume">
                 <DockPanel>
                   <Grid Width="28" Height="28">
                     <Ellipse x:Name="AgcCircle" />
@@ -241,7 +241,7 @@
             <ui:Icon Kind="CheckCircle" Width="14" Height="14" Weight="1.4" Brush="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
             <TextBlock Text="Enhanced Microphone is your system mic" Style="{StaticResource Secondary}" FontSize="12" />
           </DockPanel>
-          <Button x:Name="UseAsSystemMicrophone" Style="{StaticResource HoverButton}" ui:Press.Radius="8" Padding="8,0" Click="OnUseAsSystemMicrophoneClick">
+          <Button x:Name="UseAsSystemMicrophone" Style="{StaticResource HoverButton}" ui:Press.Radius="8" Padding="8,0" Click="OnUseAsSystemMicrophoneClick" AutomationProperties.Name="Use as system microphone">
             <DockPanel Height="30">
               <ui:Icon Kind="Mic" Width="15" Height="15" Weight="1.2" Brush="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
               <TextBlock Text="Use as system microphone" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
@@ -259,7 +259,7 @@
                 <TextBlock Text="Ctrl+Q" Style="{StaticResource Tertiary}" FontSize="12" Margin="8,0,0,0" />
               </StackPanel>
             </Button>
-            <ui:StateButton x:Name="LaunchAtLogin" Style="{StaticResource PlainButton}" HorizontalAlignment="Left" Padding="0,3" Click="OnLaunchAtLoginClick" AutomationProperties.Name="Launch at login">
+            <ui:StateButton x:Name="LaunchAtLogin" Style="{StaticResource PlainButton}" HorizontalAlignment="Left" Padding="0,3" ToggleRequested="OnLaunchAtLoginToggle" AutomationProperties.Name="Launch at login">
               <StackPanel Orientation="Horizontal">
                 <Border x:Name="LaunchBox" Width="14" Height="14" CornerRadius="4">
                   <ui:Icon x:Name="LaunchCheck" Kind="Check" Weight="2.4" Width="9" Height="9" Brush="White" />

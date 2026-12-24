@@ -38,9 +38,9 @@ public partial class PanelWindow : Window
         (_controller, _test) = (controller, test);
         _card = LiveView;
         _detailValues = new[] { "Mic level", "After boost", "After noise removal", "Auto volume", "Output peak", "Latency" }.Select(AddDetail).ToArray();
-        _controller.Changed += Refresh;
-        _test.Changed += Refresh;
-        Theme.Changed += Refresh;
+        _controller.Changed += RefreshIfVisible;
+        _test.Changed += RefreshIfVisible;
+        Theme.Changed += RefreshIfVisible;
         _frames.Tick += (_, _) => DrawFrame();
         Strength.SelectionChanged += level => _controller.NoiseReduction = level;
         Deactivated += (_, _) => HidePanel();
@@ -50,9 +50,6 @@ public partial class PanelWindow : Window
 
     /// <summary>The panel appeared or went away.</summary>
     public event Action<bool>? VisibilityChanged;
-
-    /// <summary>When the panel last closed, to tell a click on the tray icon that closed it from one that should open it.</summary>
-    public DateTime HiddenAt { get; private set; }
 
     private bool Live => IsVisible && _controller.Status.IsRunning;
 
@@ -72,6 +69,10 @@ public partial class PanelWindow : Window
         var screen = Win32.MonitorAt(anchor);
         var scale = screen.Scale;
         var work = screen.Work;
+        // A taskbar that hides itself is not part of the work area: stay clear of the icon on it.
+        var strip = 80 * scale;
+        if (anchor.Bottom > screen.Bounds.Bottom - strip) work.Bottom = Math.Min(work.Bottom, anchor.Top);
+        else if (anchor.Top < screen.Bounds.Top + strip) work.Top = Math.Max(work.Top, anchor.Bottom);
         var atTop = (anchor.Top + anchor.Bottom) / 2 < (work.Top + work.Bottom) / 2; // taskbar at the top
 
         Panel.VerticalAlignment = atTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
@@ -105,7 +106,6 @@ public partial class PanelWindow : Window
     public void HidePanel()
     {
         if (!IsVisible) return;
-        HiddenAt = DateTime.UtcNow;
         _frames.Stop();
         Hide();
         VisibilityChanged?.Invoke(false);
@@ -131,6 +131,12 @@ public partial class PanelWindow : Window
     }
 
     // ---- State ----
+
+    /// <summary>Nothing is drawn while the panel is hidden; <see cref="ShowAt"/> catches up.</summary>
+    private void RefreshIfVisible()
+    {
+        if (IsVisible) Refresh();
+    }
 
     private void Refresh()
     {
@@ -231,6 +237,7 @@ public partial class PanelWindow : Window
         TestSubtitle.Text = !_controller.Enabled ? "Turn on Mic Enhancer to run a test"
             : !_controller.DriverInstalled ? "Install the driver to run a test"
             : _test.Failure ?? "Record 5 seconds and hear the difference";
+        System.Windows.Automation.AutomationProperties.SetName(TestStart, $"Test your mic. {TestSubtitle.Text}");
         TestSubtitle.SetResourceReference(TextBlock.ForegroundProperty, available && _test.Failure is not null ? "OrangeBrush" : "SecondaryBrush");
     }
 
@@ -259,6 +266,7 @@ public partial class PanelWindow : Window
             : standIn is not null ? _controller.NameOf(standIn)
             : _controller.ChosenDeviceId is { } id ? _controller.NameOf(id)
             : $"{_controller.NameOf(chosen)} (disconnected)";
+        System.Windows.Automation.AutomationProperties.SetName(MicrophoneButton, $"Microphone to enhance: {MicrophoneName.Text}");
         StandInNote.Text = chosen is not null && standIn is not null
             ? $"{_controller.NameOf(chosen)} is disconnected. Switches back when it reconnects." : "";
         Show(StandInNote, StandInNote.Text.Length > 0);
@@ -386,10 +394,10 @@ public partial class PanelWindow : Window
 
     // ---- Actions ----
 
-    private void OnPowerClick(object sender, RoutedEventArgs e)
+    private void OnPowerToggle(object? sender, EventArgs e)
     {
-        if (PowerSwitch.IsChecked == false) _test.Dismiss();
-        _controller.Enabled = PowerSwitch.IsChecked == true;
+        _controller.Enabled = !_controller.Enabled;
+        if (!_controller.Enabled) _test.Dismiss();
         Refresh();
     }
 
@@ -423,7 +431,7 @@ public partial class PanelWindow : Window
         void Add(string name, string id)
         {
             var item = new MenuItem { Header = new TextBlock { Text = name }, IsChecked = id == selected, Style = (Style)FindResource("MenuRow") };
-            System.Windows.Automation.AutomationProperties.SetName(item, name);
+            System.Windows.Automation.AutomationProperties.SetName(item, id == selected ? $"{name}, selected" : name);
             item.Click += (_, _) => { if (id != selected) _controller.DeviceId = id; };
             menu.Items.Add(item);
         }
@@ -436,15 +444,15 @@ public partial class PanelWindow : Window
         BoostValue.Text = $"+{e.NewValue:0} dB";
     }
 
-    private void OnDenoiseClick(object sender, RoutedEventArgs e) => _controller.DenoiseEnabled = !_controller.DenoiseEnabled;
-    private void OnAgcClick(object sender, RoutedEventArgs e) => _controller.AgcEnabled = !_controller.AgcEnabled;
+    private void OnDenoiseToggle(object? sender, EventArgs e) => _controller.DenoiseEnabled = !_controller.DenoiseEnabled;
+    private void OnAgcToggle(object? sender, EventArgs e) => _controller.AgcEnabled = !_controller.AgcEnabled;
     private void OnTestStartClick(object sender, RoutedEventArgs e) => _test.Start();
     private void OnTestCancelClick(object sender, RoutedEventArgs e) => _test.Cancel();
     private void OnTestDoneClick(object sender, RoutedEventArgs e) => _test.Dismiss();
     private void OnPlayOriginalClick(object sender, RoutedEventArgs e) => _test.Toggle(Take.Original);
     private void OnPlayEnhancedClick(object sender, RoutedEventArgs e) => _test.Toggle(Take.Enhanced);
     private void OnUseAsSystemMicrophoneClick(object sender, RoutedEventArgs e) => _controller.UseAsSystemMicrophone();
-    private void OnLaunchAtLoginClick(object sender, RoutedEventArgs e) => _controller.SetLaunchAtLogin(!_controller.LaunchAtLogin);
+    private void OnLaunchAtLoginToggle(object? sender, EventArgs e) => _controller.SetLaunchAtLogin(!_controller.LaunchAtLogin);
     private void OnQuitClick(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
 
     private void OnOpenStartupSettingsClick(object sender, RoutedEventArgs e) =>

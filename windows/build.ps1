@@ -26,6 +26,7 @@ Write-Host "Built $publish\Mic Enhancer.exe"
 if ($Installer) {
     $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
     Push-Location $root
+    $env:DOTNET_HOME = Split-Path (Get-Command $dotnet).Source # its license files go into the notices
     try { Invoke-Native { & $bash scripts/release/third-party-notices.sh windows/build/publish/THIRD_PARTY_NOTICES.md windows } 'third-party notices' }
     finally { Pop-Location }
 

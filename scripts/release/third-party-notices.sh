@@ -22,7 +22,11 @@ ASPL="$REPO_ROOT/vendor/libASPL"
 INTER="$REPO_ROOT/windows/app/Fonts/Inter-LICENSE.txt"
 case "$PLATFORM" in
     macos)   TARGET="aarch64-apple-darwin"; needed=("$ASPL/LICENSE" "$ASPL/LICENSE.apple2012" "$ASPL/LICENSE.apple2020") ;;
-    windows) TARGET="x86_64-pc-windows-msvc"; needed=("$INTER") ;;
+    windows)
+        TARGET="x86_64-pc-windows-msvc"
+        DOTNET_LICENSES="$(cygpath -u "${DOTNET_HOME:?set it to the folder of dotnet.exe}")"
+        needed=("$INTER" "$DOTNET_LICENSES/LICENSE.txt" "$DOTNET_LICENSES/ThirdPartyNotices.txt")
+        ;;
     *) echo "ERROR: unknown platform $PLATFORM" >&2; exit 1 ;;
 esac
 
@@ -100,9 +104,17 @@ EOF
 ## .NET runtime
 
 The .NET runtime and Windows Presentation Foundation files next to the app.
-<https://github.com/dotnet/dotnet>, copyright .NET Foundation and Contributors,
-licensed under MIT.
+<https://github.com/dotnet/dotnet>, licensed under MIT, except these files:
+PresentationNative_cor3.dll, wpfgfx_cor3.dll, vcruntime140_cor3.dll and
+Microsoft.DiaSymReader.Native.amd64.dll are under the .NET Library License
+(<https://dotnet.microsoft.com/dotnet_library_license.htm>), and
+D3DCompiler_47_cor3.dll is under the Windows SDK License. See
+<https://github.com/dotnet/core/blob/main/license-information-windows.md>.
 
+EOF
+    emit_text "$DOTNET_LICENSES/LICENSE.txt" ".NET runtime"
+    emit_text "$DOTNET_LICENSES/ThirdPartyNotices.txt" ".NET runtime"
+    cat <<'EOF'
 ## VB-CABLE
 
 Not part of the package. The installer downloads VB-CABLE from its vendor,
