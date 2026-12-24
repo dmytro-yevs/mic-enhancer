@@ -27,4 +27,4 @@ set_source_files_properties("${SHARED}/SPSCRing.c" PROPERTIES COMPILE_OPTIONS "/
 set_source_files_properties("${SHARED}/MeterHistory.c" "${SHARED}/TakeRecorder.c" PROPERTIES
   COMPILE_OPTIONS "/volatile:ms;/wd4114;/FI${CMAKE_CURRENT_SOURCE_DIR}/gcc_atomics.h")
 target_link_libraries(mic_enhancer_core PRIVATE "${DF_LIB}"
-  ole32 uuid avrt cfgmgr32 propsys advapi32 ws2_32 userenv ntdll bcrypt)
+  ole32 uuid avrt cfgmgr32 propsys advapi32 ws2_32 userenv ntdll bcrypt synchronization)
